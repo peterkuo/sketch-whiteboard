@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="Sketch Board — minimalist offline infinite whiteboard for hand-drawn architecture sketches, flowcharts, and arrows. Export transparent PNG, SVG, or JSON.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sketch Board">
+  <meta property="og:description" content="Minimalist offline infinite whiteboard for hand-drawn architecture sketches and diagrams. Export transparent PNG, SVG, or JSON.">
+  <title>Sketch Board</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./sketch.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <strong id="appTitle">Sketch Board</strong>
+        <small id="version" dir="ltr">v001 · Beta</small>
+        <small class="byline" dir="ltr">by TaiOne</small>
+      </div>
+      <div class="top-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" class="icon-btn" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <div id="stage" class="stage">
+      <canvas id="board" tabindex="0" aria-label="Sketch canvas"></canvas>
+      <textarea id="inlineEditor" class="inline-editor" hidden rows="1" spellcheck="false" aria-label="Edit label"></textarea>
+
+      <!-- Top-left floating edit controls -->
+      <div class="float-bar bar-left" role="toolbar" aria-label="Edit actions">
+        <button id="undoBtn" type="button" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button id="redoBtn" type="button" class="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
+        <button id="styleBtn" type="button" class="icon-btn" title="Style" aria-label="Style" aria-expanded="false" aria-controls="stylePanel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="14.8" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button id="dupBtn" type="button" class="icon-btn" title="Duplicate (Ctrl+D)" aria-label="Duplicate" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button id="deleteBtn" type="button" class="icon-btn danger-soft" title="Delete (Del)" aria-label="Delete" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+
+      <!-- Top-right floating view & export controls -->
+      <div class="float-bar bar-right" role="toolbar" aria-label="View and export">
+        <button id="zoomOutBtn" type="button" class="icon-btn hide-xs" title="Zoom out" aria-label="Zoom out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <button id="zoomResetBtn" type="button" class="zoom-readout" title="Fit to content" aria-label="Reset zoom" dir="ltr">100%</button>
+        <button id="zoomInBtn" type="button" class="icon-btn hide-xs" title="Zoom in" aria-label="Zoom in">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="exportBtn" type="button" class="accent-btn" aria-haspopup="dialog" aria-controls="exportDialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span data-ui="export">Export</span>
+        </button>
+      </div>
+
+      <!-- Style popover -->
+      <section id="stylePanel" class="style-panel" hidden aria-label="Stroke and style">
+        <div class="style-group">
+          <span class="style-label" data-ui="stroke">Stroke</span>
+          <div id="strokeSwatches" class="swatch-row"></div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="fill">Fill</span>
+          <div id="fillSwatches" class="swatch-row"></div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="width">Width</span>
+          <div class="seg-row" id="widthRow">
+            <button type="button" data-width="2" class="seg-btn">S</button>
+            <button type="button" data-width="3.5" class="seg-btn">M</button>
+            <button type="button" data-width="5.5" class="seg-btn">L</button>
+          </div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="lineStyle">Line</span>
+          <div class="seg-row" id="dashRow">
+            <button type="button" data-dash="solid" class="seg-btn" data-ui="solid">Solid</button>
+            <button type="button" data-dash="dashed" class="seg-btn" data-ui="dashed">Dash</button>
+          </div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="sloppiness">Feel</span>
+          <div class="seg-row" id="roughRow">
+            <button type="button" data-rough="0" class="seg-btn" data-ui="clean">Clean</button>
+            <button type="button" data-rough="1" class="seg-btn" data-ui="sketch">Sketch</button>
+            <button type="button" data-rough="2" class="seg-btn" data-ui="bold">Bold</button>
+          </div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="fontSize">Text</span>
+          <div class="seg-row" id="fontRow">
+            <button type="button" data-font="16" class="seg-btn">S</button>
+            <button type="button" data-font="20" class="seg-btn">M</button>
+            <button type="button" data-font="28" class="seg-btn">L</button>
+          </div>
+        </div>
+        <div class="style-group layer-row">
+          <button id="sendBackBtn" type="button" class="seg-btn" data-ui="back">Back</button>
+          <button id="bringFrontBtn" type="button" class="seg-btn" data-ui="front">Front</button>
+        </div>
+      </section>
+
+      <!-- Bottom floating tool dock -->
+      <nav id="toolDock" class="tool-dock" role="toolbar" aria-label="Drawing tools">
+        <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true" aria-label="Select" title="Select (V)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.5 1.8L9 20.5z"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="pan" aria-pressed="false" aria-label="Pan" title="Pan (H)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-6.5-3.4L3 14.5a2 2 0 0 1 3.2-2.4L8 14"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="pen" aria-pressed="false" aria-label="Pen" title="Pen (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1L19.5 7.7a2.1 2.1 0 0 0-3-3L5.2 16 4 20z"/><path d="M14.5 6.5l3 3"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="rect" aria-pressed="false" aria-label="Rectangle" title="Rectangle (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="diamond" aria-pressed="false" aria-label="Diamond" title="Diamond (D)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9z"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="ellipse" aria-pressed="false" aria-label="Ellipse" title="Ellipse (O)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="arrow" aria-pressed="false" aria-label="Arrow" title="Arrow (A)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L19 5"/><path d="M12 5h7v7"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="line" aria-pressed="false" aria-label="Line" title="Line (L)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L20 5"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="text" aria-pressed="false" aria-label="Text" title="Text (T)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
+        </button>
+        <button id="gridBtn" type="button" class="tool-btn" aria-pressed="true" aria-label="Toggle dot grid" title="Dot grid">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Primary Help dialog must remain first <dialog> for site.js update guard -->
+  <dialog id="helpDialog" aria-labelledby="guide">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <section class="help-section">
+      <h3 data-ui="quickTipsTitle">Quick guide</h3>
+      <ul class="tips-list">
+        <li data-ui="tip1">Drag shapes to move, drag corners to resize, double-click any shape or arrow to edit text.</li>
+        <li data-ui="tip2">Arrows snap to nearby shape edges and follow automatically when shapes move.</li>
+        <li data-ui="tip3">Wheel or pinch to zoom; hold Space or pick Pan to drift across the infinite canvas.</li>
+        <li data-ui="tip4">All sketches stay strictly in your browser storage. Export JSON for backup anytime.</li>
+      </ul>
+    </section>
+
+    <section class="help-section">
+      <h3 data-ui="prefsTitle">Canvas preferences</h3>
+      <label class="toggle-row">
+        <input id="snapToggle" type="checkbox">
+        <span data-ui="snapLabel">Snap to 24px grid</span>
+      </label>
+    </section>
+
+    <section class="help-section">
+      <h3 data-ui="shortcutsTitle">Shortcuts</h3>
+      <p class="shortcut-line" dir="ltr">V Select · H Pan · P Pen · R Rect · D Diamond · O Ellipse · A Arrow · L Line · T Text · Ctrl/⌘+Z Undo · Del Delete · Ctrl/⌘+D Duplicate</p>
+    </section>
+
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="sketch-whiteboard.html">
+      <span data-text="download">Download offline HTML</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Version history</summary>
+      <div class="current-version"><span data-text="pastCurrent">Current version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Show all versions</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=sketch-whiteboard&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+      </div>
+    </footer>
+  </dialog>
+
+  <!-- Export & Backup dialog -->
+  <dialog id="exportDialog" aria-labelledby="exportHeading">
+    <form method="dialog" class="dialog-head">
+      <h2 id="exportHeading" data-ui="exportTitle">Export &amp; Backup</h2>
+      <button id="closeExport" aria-label="Close">×</button>
+    </form>
+
+    <label class="toggle-row">
+      <input id="exportTransparent" type="checkbox" checked>
+      <span data-ui="transparentBg">Transparent background</span>
+    </label>
+
+    <div class="dialog-grid">
+      <button id="exportPngBtn" type="button" class="dialog-action primary" data-ui="exportPng">Download PNG</button>
+      <button id="exportSvgBtn" type="button" class="dialog-action" data-ui="exportSvg">Download SVG</button>
+      <button id="copySvgBtn" type="button" class="dialog-action" data-ui="copySvg">Copy SVG</button>
+    </div>
+
+    <hr class="dialog-sep">
+
+    <h3 data-ui="backupTitle">Local archive (JSON)</h3>
+    <p class="muted-note" data-ui="backupHint">Save your editable board to a JSON file, or restore it later. Zero cloud upload.</p>
+    <div class="dialog-grid">
+      <button id="saveJsonBtn" type="button" class="dialog-action" data-ui="saveJson">Save JSON</button>
+      <button id="loadJsonBtn" type="button" class="dialog-action" data-ui="loadJson">Open JSON</button>
+      <input id="loadJsonInput" type="file" accept="application/json,.json" hidden>
+    </div>
+
+    <hr class="dialog-sep">
+
+    <h3 data-ui="boardActions">Board</h3>
+    <div class="dialog-grid">
+      <button id="loadSampleBtn" type="button" class="dialog-action" data-ui="loadSample">Load sample</button>
+      <button id="clearBoardBtn" type="button" class="dialog-action danger-outline" data-ui="clearBoard">Clear canvas</button>
+    </div>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+</body>
+</html>
