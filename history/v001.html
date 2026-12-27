@@ -1,0 +1,4131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="Sketch Board — minimalist offline infinite whiteboard for hand-drawn architecture sketches, flowcharts, and arrows. Export transparent PNG, SVG, or JSON.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sketch Board">
+  <meta property="og:description" content="Minimalist offline infinite whiteboard for hand-drawn architecture sketches and diagrams. Export transparent PNG, SVG, or JSON.">
+  <title>Sketch Board</title>
+  <meta name="robots" content="noindex">
+  <style>
+:root {
+  --bg: #f7f5ef;
+  --surface: #fffef9;
+  --surface-glass: rgba(255, 254, 249, 0.92);
+  --ink: #252c29;
+  --muted: #5a645f;
+  --accent: #2f5646;
+  --accent-ink: #fffef9;
+  --accent-soft: #e3ede8;
+  --danger: #9e3a2b;
+  --danger-bg: #f8ebe8;
+  --line: #dcd8cd;
+  --line-strong: #c8c3b6;
+  --grid-dot: #d0ccc0;
+  --shadow: 0 6px 20px rgba(37, 44, 41, 0.08), 0 1px 3px rgba(37, 44, 41, 0.06);
+  --radius: 12px;
+  --tap-min: 44px;
+  --top-gap: 12px;
+  font: 100%/1.45 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+@supports (height: 1svh) {
+  :root {
+    --top-gap: clamp(12px, 1.8svh, 22px);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.topbar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--top-gap))
+           max(12px, env(safe-area-inset-right, 0px))
+           8px
+           max(12px, env(safe-area-inset-left, 0px));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.brand strong {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.brand small {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.byline {
+  user-select: text;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+button, select, #offline {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  font: inherit;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  padding: 0 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+button:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+select#language {
+  border-color: var(--line);
+  background: var(--surface);
+  font-size: 0.9rem;
+  padding: 0 8px;
+  max-width: 8.6rem;
+  min-width: 6.2rem;
+  height: var(--tap-min);
+  white-space: nowrap;
+}
+
+.icon-btn {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.topbar .icon-btn {
+  border-color: var(--line);
+  background: var(--bg);
+}
+
+.topbar .icon-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.icon-btn svg, .tool-btn svg, .accent-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+canvas#board {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+canvas#board.cursor-crosshair { cursor: crosshair; }
+canvas#board.cursor-grab { cursor: grab; }
+canvas#board.cursor-grabbing { cursor: grabbing; }
+canvas#board.cursor-move { cursor: move; }
+canvas#board.cursor-text { cursor: text; }
+canvas#board.cursor-nwse { cursor: nwse-resize; }
+canvas#board.cursor-nesw { cursor: nesw-resize; }
+
+.inline-editor {
+  position: absolute;
+  z-index: 25;
+  margin: 0;
+  padding: 4px 6px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(255, 254, 249, 0.96);
+  color: var(--ink);
+  text-align: center;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  line-height: 1.3;
+  box-shadow: var(--shadow);
+  min-width: 60px;
+  min-height: 30px;
+  transform-origin: center center;
+}
+
+.inline-editor[hidden] {
+  display: none;
+}
+
+/* Floating utility bars */
+.float-bar {
+  position: absolute;
+  top: 10px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--surface-glass);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.bar-left {
+  left: max(10px, env(safe-area-inset-left, 0px));
+}
+
+.bar-right {
+  right: max(10px, env(safe-area-inset-right, 0px));
+}
+
+[dir="rtl"] .bar-left {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right, 0px));
+}
+
+[dir="rtl"] .bar-right {
+  right: auto;
+  left: max(10px, env(safe-area-inset-left, 0px));
+}
+
+.float-bar .icon-btn:hover:not(:disabled),
+.zoom-readout:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.float-bar .icon-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.danger-soft:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.zoom-readout {
+  min-width: 58px;
+  padding: 0 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.accent-btn {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.accent-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* Style popover */
+.style-panel {
+  position: absolute;
+  top: 66px;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  z-index: 18;
+  width: min(268px, calc(100vw - 20px));
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[dir="rtl"] .style-panel {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right, 0px));
+}
+
+.style-panel[hidden] {
+  display: none;
+}
+
+.style-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.style-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.swatch-btn {
+  min-width: 34px;
+  min-height: 34px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  position: relative;
+}
+
+.swatch-btn.swatch-none {
+  background:
+    linear-gradient(135deg, transparent 44%, #b84a39 44%, #b84a39 56%, transparent 56%),
+    var(--surface);
+}
+
+.swatch-btn.selected {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface) inset, 0 0 0 2px var(--accent);
+}
+
+.seg-row {
+  display: flex;
+  gap: 4px;
+}
+
+.seg-btn {
+  flex: 1 1 0;
+  min-height: 38px;
+  min-width: 44px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 0 8px;
+}
+
+.seg-btn.selected {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.layer-row {
+  flex-direction: row;
+  gap: 6px;
+}
+
+/* Bottom tool dock */
+.tool-dock {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px;
+  background: var(--surface-glass);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  max-width: calc(100vw - 16px);
+}
+
+.tool-btn {
+  width: 46px;
+  height: 46px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 11px;
+  color: var(--ink);
+}
+
+.tool-btn:hover {
+  background: var(--accent-soft);
+}
+
+.tool-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.tool-btn#gridBtn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Dialogs */
+dialog {
+  color: var(--ink);
+  width: min(92vw, 30rem);
+  max-height: 86dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+}
+
+dialog::backdrop {
+  background: rgba(37, 44, 41, 0.34);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dialog-head button {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.3rem;
+}
+
+dialog h3 {
+  margin: 14px 0 6px;
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+dialog p {
+  margin: 4px 0 8px;
+  font-size: 0.92rem;
+}
+
+.help-section {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+
+.tips-list {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.tips-list li {
+  margin-bottom: 4px;
+}
+
+.shortcut-line {
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.94rem;
+  cursor: pointer;
+}
+
+.toggle-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dialog-action {
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-height: 46px;
+  padding: 0 12px;
+}
+
+.dialog-action:hover {
+  background: var(--accent-soft);
+}
+
+.dialog-action.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.dialog-action.primary:hover {
+  filter: brightness(1.08);
+}
+
+.dialog-action.danger-outline {
+  color: var(--danger);
+  border-color: #d6aaa2;
+  background: var(--danger-bg);
+}
+
+.dialog-sep {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0 8px;
+}
+
+.muted-note {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+#offline {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #c3d6cd;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+#offline small {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+#update[hidden] {
+  display: none;
+}
+
+#update {
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+#updateStatus:not(:empty) {
+  display: block;
+  margin-block: 6px;
+  font-size: 0.9rem;
+}
+
+#versions {
+  margin-block: 12px;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+#versions summary {
+  display: list-item;
+  margin: 0;
+  padding-block: 12px;
+  min-height: 46px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--accent);
+}
+
+#versions[open] {
+  padding-bottom: 10px;
+}
+
+#versions p {
+  margin: 6px 0 10px;
+  font-size: 0.9rem;
+}
+
+.current-version {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+#pastVersions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#pastVersions li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+#pastVersions div {
+  flex: 1 0 6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#pastVersions time {
+  display: block;
+  font-weight: 400;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+#pastVersions a, #allVersions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  min-width: 48px;
+  min-height: 44px;
+}
+
+#pastVersions span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 2 0 max-content;
+}
+
+#allVersions {
+  width: 100%;
+  margin-top: 6px;
+}
+
+#versions [hidden] {
+  display: none;
+}
+
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+  font-size: 0.9rem;
+}
+
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.footer-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+#toast {
+  position: fixed;
+  inset: auto auto calc(env(safe-area-inset-bottom, 0px) + 78px) 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.9rem;
+  max-width: min(92vw, 24rem);
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  z-index: 40;
+}
+
+#toast:popover-open, #toast.show {
+  opacity: 1;
+}
+
+/* Responsive mobile tuning (390×844 portrait & narrow viewports) */
+@media (max-width: 680px) {
+  .brand {
+    gap: 4px 6px;
+  }
+  .brand strong {
+    font-size: 0.94rem;
+  }
+  .brand small {
+    font-size: 0.72rem;
+  }
+  select#language {
+    max-width: 6.4rem;
+    min-width: 5.2rem;
+    font-size: 0.84rem;
+  }
+  .hide-xs {
+    display: none;
+  }
+  .float-bar {
+    top: 8px;
+    padding: 3px;
+    gap: 1px;
+  }
+  .float-bar .icon-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 44px;
+  }
+  .zoom-readout {
+    min-width: 50px;
+    padding: 0 6px;
+    font-size: 0.8rem;
+  }
+  .accent-btn {
+    padding: 0 10px;
+    font-size: 0.82rem;
+  }
+  .bar-left {
+    max-width: calc(100vw - 148px);
+  }
+  .tool-dock {
+    display: grid;
+    grid-template-columns: repeat(5, 48px);
+    gap: 4px;
+    padding: 6px;
+    border-radius: 16px;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+  .tool-btn {
+    width: 48px;
+    height: 46px;
+  }
+  #toast {
+    inset: auto auto calc(env(safe-area-inset-bottom, 0px) + 122px) 50%;
+  }
+}
+
+/* Extra-narrow safety so float bars never collide on 390px screens */
+@media (max-width: 430px) {
+  .float-bar {
+    top: 8px;
+    padding: 2px;
+    gap: 0;
+    border-radius: 12px;
+  }
+  .float-bar .icon-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  /* Move left bar slightly tucked with compact top layout: single flex strip inside stage */
+  .bar-left {
+    top: 8px;
+    max-width: none;
+  }
+  .bar-right {
+    top: 60px;
+  }
+  .style-panel {
+    top: 114px;
+  }
+  .accent-btn span {
+    display: inline;
+  }
+}
+
+@media (max-height: 500px) {
+  :root {
+    --top-gap: 6px;
+  }
+  .topbar {
+    padding-bottom: 4px;
+  }
+  .tool-dock {
+    display: flex;
+    bottom: max(6px, env(safe-area-inset-bottom, 0px));
+    padding: 3px;
+  }
+  .tool-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .bar-left { top: 6px; }
+  .bar-right { top: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <strong id="appTitle">Sketch Board</strong>
+        <small id="version" dir="ltr">v001 · Beta</small>
+        <small class="byline" dir="ltr">by TaiOne</small>
+      </div>
+      <div class="top-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" class="icon-btn" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <div id="stage" class="stage">
+      <canvas id="board" tabindex="0" aria-label="Sketch canvas"></canvas>
+      <textarea id="inlineEditor" class="inline-editor" hidden rows="1" spellcheck="false" aria-label="Edit label"></textarea>
+
+      <!-- Top-left floating edit controls -->
+      <div class="float-bar bar-left" role="toolbar" aria-label="Edit actions">
+        <button id="undoBtn" type="button" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button id="redoBtn" type="button" class="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
+        <button id="styleBtn" type="button" class="icon-btn" title="Style" aria-label="Style" aria-expanded="false" aria-controls="stylePanel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="14.8" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button id="dupBtn" type="button" class="icon-btn" title="Duplicate (Ctrl+D)" aria-label="Duplicate" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button id="deleteBtn" type="button" class="icon-btn danger-soft" title="Delete (Del)" aria-label="Delete" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+
+      <!-- Top-right floating view & export controls -->
+      <div class="float-bar bar-right" role="toolbar" aria-label="View and export">
+        <button id="zoomOutBtn" type="button" class="icon-btn hide-xs" title="Zoom out" aria-label="Zoom out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <button id="zoomResetBtn" type="button" class="zoom-readout" title="Fit to content" aria-label="Reset zoom" dir="ltr">100%</button>
+        <button id="zoomInBtn" type="button" class="icon-btn hide-xs" title="Zoom in" aria-label="Zoom in">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="exportBtn" type="button" class="accent-btn" aria-haspopup="dialog" aria-controls="exportDialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span data-ui="export">Export</span>
+        </button>
+      </div>
+
+      <!-- Style popover -->
+      <section id="stylePanel" class="style-panel" hidden aria-label="Stroke and style">
+        <div class="style-group">
+          <span class="style-label" data-ui="stroke">Stroke</span>
+          <div id="strokeSwatches" class="swatch-row"></div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="fill">Fill</span>
+          <div id="fillSwatches" class="swatch-row"></div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="width">Width</span>
+          <div class="seg-row" id="widthRow">
+            <button type="button" data-width="2" class="seg-btn">S</button>
+            <button type="button" data-width="3.5" class="seg-btn">M</button>
+            <button type="button" data-width="5.5" class="seg-btn">L</button>
+          </div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="lineStyle">Line</span>
+          <div class="seg-row" id="dashRow">
+            <button type="button" data-dash="solid" class="seg-btn" data-ui="solid">Solid</button>
+            <button type="button" data-dash="dashed" class="seg-btn" data-ui="dashed">Dash</button>
+          </div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="sloppiness">Feel</span>
+          <div class="seg-row" id="roughRow">
+            <button type="button" data-rough="0" class="seg-btn" data-ui="clean">Clean</button>
+            <button type="button" data-rough="1" class="seg-btn" data-ui="sketch">Sketch</button>
+            <button type="button" data-rough="2" class="seg-btn" data-ui="bold">Bold</button>
+          </div>
+        </div>
+        <div class="style-group">
+          <span class="style-label" data-ui="fontSize">Text</span>
+          <div class="seg-row" id="fontRow">
+            <button type="button" data-font="16" class="seg-btn">S</button>
+            <button type="button" data-font="20" class="seg-btn">M</button>
+            <button type="button" data-font="28" class="seg-btn">L</button>
+          </div>
+        </div>
+        <div class="style-group layer-row">
+          <button id="sendBackBtn" type="button" class="seg-btn" data-ui="back">Back</button>
+          <button id="bringFrontBtn" type="button" class="seg-btn" data-ui="front">Front</button>
+        </div>
+      </section>
+
+      <!-- Bottom floating tool dock -->
+      <nav id="toolDock" class="tool-dock" role="toolbar" aria-label="Drawing tools">
+        <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true" aria-label="Select" title="Select (V)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.5 1.8L9 20.5z"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="pan" aria-pressed="false" aria-label="Pan" title="Pan (H)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-6.5-3.4L3 14.5a2 2 0 0 1 3.2-2.4L8 14"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="pen" aria-pressed="false" aria-label="Pen" title="Pen (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1L19.5 7.7a2.1 2.1 0 0 0-3-3L5.2 16 4 20z"/><path d="M14.5 6.5l3 3"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="rect" aria-pressed="false" aria-label="Rectangle" title="Rectangle (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="diamond" aria-pressed="false" aria-label="Diamond" title="Diamond (D)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9z"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="ellipse" aria-pressed="false" aria-label="Ellipse" title="Ellipse (O)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="arrow" aria-pressed="false" aria-label="Arrow" title="Arrow (A)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L19 5"/><path d="M12 5h7v7"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="line" aria-pressed="false" aria-label="Line" title="Line (L)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L20 5"/></svg>
+        </button>
+        <button type="button" class="tool-btn" data-tool="text" aria-pressed="false" aria-label="Text" title="Text (T)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
+        </button>
+        <button id="gridBtn" type="button" class="tool-btn" aria-pressed="true" aria-label="Toggle dot grid" title="Dot grid">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Primary Help dialog must remain first <dialog> for site.js update guard -->
+  <dialog id="helpDialog" aria-labelledby="guide">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <section class="help-section">
+      <h3 data-ui="quickTipsTitle">Quick guide</h3>
+      <ul class="tips-list">
+        <li data-ui="tip1">Drag shapes to move, drag corners to resize, double-click any shape or arrow to edit text.</li>
+        <li data-ui="tip2">Arrows snap to nearby shape edges and follow automatically when shapes move.</li>
+        <li data-ui="tip3">Wheel or pinch to zoom; hold Space or pick Pan to drift across the infinite canvas.</li>
+        <li data-ui="tip4">All sketches stay strictly in your browser storage. Export JSON for backup anytime.</li>
+      </ul>
+    </section>
+
+    <section class="help-section">
+      <h3 data-ui="prefsTitle">Canvas preferences</h3>
+      <label class="toggle-row">
+        <input id="snapToggle" type="checkbox">
+        <span data-ui="snapLabel">Snap to 24px grid</span>
+      </label>
+    </section>
+
+    <section class="help-section">
+      <h3 data-ui="shortcutsTitle">Shortcuts</h3>
+      <p class="shortcut-line" dir="ltr">V Select · H Pan · P Pen · R Rect · D Diamond · O Ellipse · A Arrow · L Line · T Text · Ctrl/⌘+Z Undo · Del Delete · Ctrl/⌘+D Duplicate</p>
+    </section>
+
+    <p data-text="fixedVersion"></p>
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=sketch-whiteboard&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
+
+Copyright (c) 2026 TaiOne
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+      </div>
+    </footer>
+  </dialog>
+
+  <!-- Export & Backup dialog -->
+  <dialog id="exportDialog" aria-labelledby="exportHeading">
+    <form method="dialog" class="dialog-head">
+      <h2 id="exportHeading" data-ui="exportTitle">Export &amp; Backup</h2>
+      <button id="closeExport" aria-label="Close">×</button>
+    </form>
+
+    <label class="toggle-row">
+      <input id="exportTransparent" type="checkbox" checked>
+      <span data-ui="transparentBg">Transparent background</span>
+    </label>
+
+    <div class="dialog-grid">
+      <button id="exportPngBtn" type="button" class="dialog-action primary" data-ui="exportPng">Download PNG</button>
+      <button id="exportSvgBtn" type="button" class="dialog-action" data-ui="exportSvg">Download SVG</button>
+      <button id="copySvgBtn" type="button" class="dialog-action" data-ui="copySvg">Copy SVG</button>
+    </div>
+
+    <hr class="dialog-sep">
+
+    <h3 data-ui="backupTitle">Local archive (JSON)</h3>
+    <p class="muted-note" data-ui="backupHint">Save your editable board to a JSON file, or restore it later. Zero cloud upload.</p>
+    <div class="dialog-grid">
+      <button id="saveJsonBtn" type="button" class="dialog-action" data-ui="saveJson">Save JSON</button>
+      <button id="loadJsonBtn" type="button" class="dialog-action" data-ui="loadJson">Open JSON</button>
+      <input id="loadJsonInput" type="file" accept="application/json,.json" hidden>
+    </div>
+
+    <hr class="dialog-sep">
+
+    <h3 data-ui="boardActions">Board</h3>
+    <div class="dialog-grid">
+      <button id="loadSampleBtn" type="button" class="dialog-action" data-ui="loadSample">Load sample</button>
+      <button id="clearBoardBtn" type="button" class="dialog-action danger-outline" data-ui="clearBoard">Clear canvas</button>
+    </div>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<script>
+const RELEASE = 'v001';
+</script>
+<script>
+'use strict';
+
+const messages = {
+  "en": {
+    "name": "English",
+    "pastTitle": "Version history",
+    "pastCurrent": "Current version",
+    "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
+    "openPast": "Open",
+    "savePast": "Download",
+    "pastAll": "Show all versions",
+    "pastLoading": "Loading…",
+    "pastEmpty": "No earlier versions available.",
+    "pastUnavailable": "Connect to the internet and reopen version history to retry.",
+    "language": "Language",
+    "auto": "Automatic",
+    "help": "Help",
+    "close": "Close",
+    "installApple": "In Safari, tap Share → Add to Home Screen → Add.",
+    "installAndroid": "In Chrome, open the ⋮ menu and choose Install or Add to Home screen. Follow the prompts.",
+    "download": "Download offline HTML",
+    "browserUpdates": "Your browser checks for updates when you open this page.",
+    "updates": "To update this installed app, select “Check for updates and install”. The new version takes effect next time you open it.",
+    "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
+    "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
+    "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "feedback": "Report issue / suggestion / wish",
+    "clear": "Clear",
+    "checkUpdate": "Check for updates and install",
+    "checking": "Checking…",
+    "latest": "Already up to date.",
+    "updated": "Update saved. It will apply next time you open the app.",
+    "updateFailed": "Update failed. Try again when online."
+  },
+  "zh-TW": {
+    "name": "繁體中文",
+    "pastTitle": "歷史版本",
+    "pastCurrent": "目前版本",
+    "pastHint": "開啟舊版會另開分頁，版本固定、設定分開保存，不影響目前版本。也可下載單檔 HTML。",
+    "openPast": "開啟",
+    "savePast": "下載",
+    "pastAll": "顯示全部版本",
+    "pastLoading": "載入中…",
+    "pastEmpty": "目前沒有可用的舊版。",
+    "pastUnavailable": "無法載入。請確認網路連線後重新展開歷史版本。",
+    "language": "語言",
+    "auto": "自動偵測",
+    "help": "使用說明",
+    "close": "關閉",
+    "installApple": "在 Safari 點「分享」→「加入主畫面」→「加入」。",
+    "installAndroid": "在 Chrome 點「⋮」，選擇「安裝」或「加到主畫面」，再依畫面提示操作。",
+    "download": "下載離線版 HTML",
+    "browserUpdates": "連網開啟或重新載入時，瀏覽器會自動檢查並套用新版。",
+    "updates": "主畫面版只在你按「檢查更新並安裝」時更新，下次開啟時生效。",
+    "downloadHelp": "另存目前版本為離線 HTML。下載不會更新主畫面版。要用新版，請更新後再下載。",
+    "fixedVersion": "離線 HTML 即使連網也不會自動更新。想用新版時，請重新下載。",
+    "author": "TaiOne，諧音「臺灣」。希望你喜歡這些小工具，也因此多喜歡臺灣一點。",
+    "feedback": "回報問題／建議／敲碗",
+    "clear": "清除",
+    "checkUpdate": "檢查更新並安裝",
+    "checking": "檢查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下載，下次開啟時生效。",
+    "updateFailed": "更新失敗，請確認連線後再試。"
+  },
+  "zh-CN": {
+    "name": "简体中文",
+    "pastTitle": "历史版本",
+    "pastCurrent": "当前版本",
+    "pastHint": "旧版会在新标签页中打开，版本固定，设置单独保存，不影响当前版本。也可下载单个 HTML 文件。",
+    "openPast": "打开",
+    "savePast": "下载",
+    "pastAll": "显示全部版本",
+    "pastLoading": "正在加载…",
+    "pastEmpty": "暂无可用的旧版。",
+    "pastUnavailable": "加载失败。请联网后重新展开历史版本。",
+    "language": "语言",
+    "auto": "自动检测",
+    "help": "使用说明",
+    "close": "关闭",
+    "installApple": "在 Safari 中点“分享”→“添加到主屏幕”→“添加”。",
+    "installAndroid": "在 Chrome 中点按“⋮”，选择“安装”或“添加到主屏幕”，再按提示操作。",
+    "download": "下载离线版 HTML",
+    "browserUpdates": "浏览器每次打开时自动检查并更新。",
+    "updates": "主屏幕版仅在你点击“检查更新并安装”时更新，下次打开时生效。",
+    "downloadHelp": "将当前版本另存为离线 HTML。下载不会更新已安装的应用。更新后请重新下载。",
+    "fixedVersion": "离线 HTML 即使联网也不会自动更新。想用新版时，请重新下载。",
+    "author": "TaiOne，谐音“台湾”。希望你喜欢这些小工具，也因此多喜欢台湾一点。",
+    "feedback": "反馈问题／建议／许愿",
+    "clear": "清除",
+    "checkUpdate": "检查更新并安装",
+    "checking": "检查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下载，下次打开时生效。",
+    "updateFailed": "更新失败，请检查网络后重试。"
+  },
+  "ja": {
+    "name": "日本語",
+    "pastTitle": "バージョン履歴",
+    "pastCurrent": "現在のバージョン",
+    "pastHint": "旧版は別のタブで開きます。自動更新はなく、設定は別に保存されます。現在の版には影響しません。HTML ファイルもダウンロードできます。",
+    "openPast": "開く",
+    "savePast": "ダウンロード",
+    "pastAll": "すべてのバージョンを表示",
+    "pastLoading": "読み込み中…",
+    "pastEmpty": "利用できる旧版はありません。",
+    "pastUnavailable": "接続を確認して履歴を開き直してください。",
+    "language": "言語",
+    "auto": "自動",
+    "help": "使い方",
+    "close": "閉じる",
+    "installApple": "Safari で「共有」→「ホーム画面に追加」→「追加」。",
+    "installAndroid": "Chrome で「⋮」をタップし、「インストール」または「ホーム画面に追加」を選んで画面の指示に従います。",
+    "download": "オフライン版 HTML を保存",
+    "browserUpdates": "ブラウザでは開くたびに更新を確認します。",
+    "updates": "インストール版は「更新を確認してインストール」を押したときだけ更新され、次回起動時に反映されます。",
+    "downloadHelp": "現在の版をオフライン用 HTML として保存します。インストール版は更新されません。更新後に再度ダウンロードしてください。",
+    "fixedVersion": "HTML ファイルはオンラインでも自動更新されません。新版を使うには再度ダウンロードしてください。",
+    "author": "TaiOne は「台湾」と響きが似ています。この小さなツールを気に入って、台湾のことも少し好きになってくれたらうれしいです。",
+    "feedback": "不具合報告・ご提案・リクエスト",
+    "clear": "クリア",
+    "checkUpdate": "更新を確認してインストール",
+    "checking": "確認中…",
+    "latest": "最新のバージョンです。",
+    "updated": "次回起動時に新しいバージョンが適用されます。",
+    "updateFailed": "更新できませんでした。接続を確認して再試行してください。"
+  },
+  "ko": {
+    "name": "한국어",
+    "pastTitle": "버전 기록",
+    "pastCurrent": "현재 버전",
+    "pastHint": "이전 버전은 새 탭에서 열리며 자동으로 업데이트되지 않습니다. 설정은 별도로 저장되며 현재 버전에는 영향을 주지 않습니다. HTML 파일도 받을 수 있습니다.",
+    "openPast": "열기",
+    "savePast": "다운로드",
+    "pastAll": "모든 버전 표시",
+    "pastLoading": "불러오는 중…",
+    "pastEmpty": "사용 가능한 이전 버전이 없습니다.",
+    "pastUnavailable": "인터넷 연결을 확인하고 버전 기록을 다시 여세요.",
+    "language": "언어",
+    "auto": "자동",
+    "help": "도움말",
+    "close": "닫기",
+    "installApple": "Safari에서 공유 → 홈 화면에 추가 → 추가를 탭하세요.",
+    "installAndroid": "Chrome에서 ⋮ 메뉴를 열고 설치 또는 홈 화면에 추가를 선택한 다음 화면 안내를 따르세요.",
+    "download": "오프라인 HTML 다운로드",
+    "browserUpdates": "브라우저에서는 열 때마다 업데이트를 확인합니다.",
+    "updates": "설치된 앱은 ‘업데이트 확인 및 설치’를 누를 때만 업데이트됩니다. 다음 실행부터 적용됩니다.",
+    "downloadHelp": "현재 버전을 오프라인 HTML로 저장합니다. 설치된 앱은 업데이트되지 않습니다. 업데이트 후 다시 다운로드하세요.",
+    "fixedVersion": "HTML 파일은 인터넷에 연결해도 자동으로 업데이트되지 않습니다. 새 버전은 다시 다운로드하세요.",
+    "author": "TaiOne은 대만의 영어 이름인 Taiwan과 발음이 비슷해요. 이 작은 도구들이 마음에 드셨다면 대만도 조금 더 좋아해 주시면 좋겠어요.",
+    "feedback": "문제 신고 / 제안 / 새 앱 요청",
+    "clear": "초기화",
+    "checkUpdate": "업데이트 확인 및 설치",
+    "checking": "확인 중…",
+    "latest": "최신 버전입니다.",
+    "updated": "새 버전은 다음에 열 때 적용됩니다.",
+    "updateFailed": "업데이트에 실패했습니다. 연결을 확인하고 다시 시도하세요."
+  },
+  "es": {
+    "name": "Español",
+    "pastTitle": "Historial de versiones",
+    "pastCurrent": "Versión actual",
+    "pastHint": "Abre una versión fija en otra pestaña con ajustes independientes o descarga el archivo HTML. La versión actual no cambia.",
+    "openPast": "Abrir",
+    "savePast": "Descargar",
+    "pastAll": "Ver todas las versiones",
+    "pastLoading": "Cargando…",
+    "pastEmpty": "No hay versiones anteriores disponibles.",
+    "pastUnavailable": "Comprueba la conexión y vuelve a abrir el historial.",
+    "language": "Idioma",
+    "auto": "Automático",
+    "help": "Ayuda",
+    "close": "Cerrar",
+    "installApple": "En Safari, toca Compartir → Añadir a pantalla de inicio → Añadir.",
+    "installAndroid": "En Chrome, abre el menú ⋮, elige Instalar o Añadir a la pantalla de inicio y sigue las instrucciones.",
+    "download": "Descargar HTML sin conexión",
+    "browserUpdates": "El navegador busca actualizaciones al abrir la página.",
+    "updates": "Para actualizar la aplicación instalada, pulsa «Buscar e instalar actualizaciones». El cambio se aplicará al volver a abrirla.",
+    "downloadHelp": "Guarda la versión actual como HTML sin conexión. La descarga no actualiza la aplicación instalada. Vuelve a descargar el archivo tras actualizar.",
+    "fixedVersion": "El archivo HTML no se actualiza automáticamente, ni siquiera con conexión. Vuelve a descargarlo para obtener una versión nueva.",
+    "author": "TaiOne suena a Taiwán. Si te gustan estas pequeñas herramientas, espero que también le tomes un poco más de cariño a Taiwán.",
+    "feedback": "Reportar problema / sugerencia / idea",
+    "clear": "Borrar",
+    "checkUpdate": "Buscar e instalar actualizaciones",
+    "checking": "Buscando…",
+    "latest": "Ya tienes la última versión.",
+    "updated": "La actualización se aplicará la próxima vez que abras la aplicación.",
+    "updateFailed": "No se pudo actualizar. Comprueba la conexión y vuelve a intentarlo."
+  },
+  "pt": {
+    "name": "Português",
+    "pastTitle": "Histórico de versões",
+    "pastCurrent": "Versão atual",
+    "pastHint": "Abra uma versão fixa em outra aba com configurações separadas ou baixe o arquivo HTML. A versão atual não muda.",
+    "openPast": "Abrir",
+    "savePast": "Baixar",
+    "pastAll": "Ver todas as versões",
+    "pastLoading": "Carregando…",
+    "pastEmpty": "Não há versões anteriores disponíveis.",
+    "pastUnavailable": "Confira a conexão e abra o histórico novamente.",
+    "language": "Idioma",
+    "auto": "Automático",
+    "help": "Ajuda",
+    "close": "Fechar",
+    "installApple": "No Safari, toque em Compartilhar → Adicionar à Tela de Início → Adicionar.",
+    "installAndroid": "No Chrome, abra o menu ⋮, escolha Instalar ou Adicionar à tela inicial e siga as instruções.",
+    "download": "Baixar HTML para uso offline",
+    "browserUpdates": "O navegador procura atualizações ao abrir a página.",
+    "updates": "Para atualizar o aplicativo instalado, toque em “Verificar e instalar atualizações”. A nova versão será usada na próxima abertura.",
+    "downloadHelp": "Salva a versão atual como HTML offline. O download não atualiza o aplicativo instalado. Baixe o arquivo novamente após atualizar.",
+    "fixedVersion": "O arquivo HTML não se atualiza sozinho, mesmo com internet. Baixe-o novamente para obter uma versão mais recente.",
+    "author": "TaiOne soa como Taiwan. Se você gostar destas pequenas ferramentas, espero que goste um pouquinho mais de Taiwan também.",
+    "feedback": "Relatar problema / sugestão / ideia",
+    "clear": "Limpar",
+    "checkUpdate": "Verificar e instalar atualizações",
+    "checking": "Verificando…",
+    "latest": "Você já tem a versão mais recente.",
+    "updated": "A nova versão será aplicada na próxima vez que abrir o app.",
+    "updateFailed": "Falha ao atualizar. Confira a conexão e tente novamente."
+  },
+  "fr": {
+    "name": "Français",
+    "pastTitle": "Historique des versions",
+    "pastCurrent": "Version actuelle",
+    "pastHint": "Ouvrez une version fixe dans un nouvel onglet avec ses propres réglages ou téléchargez le fichier HTML. La version actuelle reste inchangée.",
+    "openPast": "Ouvrir",
+    "savePast": "Télécharger",
+    "pastAll": "Voir toutes les versions",
+    "pastLoading": "Chargement…",
+    "pastEmpty": "Aucune version antérieure disponible.",
+    "pastUnavailable": "Vérifiez votre connexion et rouvrez l’historique.",
+    "language": "Langue",
+    "auto": "Automatique",
+    "help": "Aide",
+    "close": "Fermer",
+    "installApple": "Dans Safari, touchez Partager → Sur l’écran d’accueil → Ajouter.",
+    "installAndroid": "Dans Chrome, ouvrez le menu ⋮, choisissez Installer ou Ajouter à l’écran d’accueil, puis suivez les instructions.",
+    "download": "Télécharger le fichier HTML hors ligne",
+    "browserUpdates": "Le navigateur recherche les mises à jour à chaque ouverture.",
+    "updates": "Pour mettre à jour l’application installée, choisissez « Rechercher et installer les mises à jour ». La mise à jour prendra effet à la prochaine ouverture.",
+    "downloadHelp": "Enregistre la version actuelle en HTML hors ligne sans mettre à jour l’application installée. Téléchargez à nouveau le fichier après la mise à jour.",
+    "fixedVersion": "Le fichier HTML ne se met jamais à jour automatiquement, même en ligne. Téléchargez-le à nouveau pour obtenir une version plus récente.",
+    "author": "TaiOne se prononce presque comme Taïwan. Si ces petits outils vous plaisent, j’espère qu’ils vous feront aimer Taïwan un peu plus.",
+    "feedback": "Signaler un bug / suggestion / idée",
+    "clear": "Effacer",
+    "checkUpdate": "Rechercher et installer les mises à jour",
+    "checking": "Vérification…",
+    "latest": "La version est à jour.",
+    "updated": "La mise à jour s’appliquera à la prochaine ouverture.",
+    "updateFailed": "Échec de la mise à jour. Vérifiez la connexion et réessayez."
+  },
+  "de": {
+    "name": "Deutsch",
+    "pastTitle": "Versionsverlauf",
+    "pastCurrent": "Aktuelle Version",
+    "pastHint": "Öffne eine feste Version mit eigenen Einstellungen in einem neuen Tab oder lade die HTML-Datei herunter. Die aktuelle Version bleibt unverändert.",
+    "openPast": "Öffnen",
+    "savePast": "Herunterladen",
+    "pastAll": "Alle Versionen anzeigen",
+    "pastLoading": "Wird geladen…",
+    "pastEmpty": "Keine älteren Versionen verfügbar.",
+    "pastUnavailable": "Prüfe die Internetverbindung und öffne den Versionsverlauf erneut.",
+    "language": "Sprache",
+    "auto": "Automatisch",
+    "help": "Hilfe",
+    "close": "Schließen",
+    "installApple": "In Safari auf Teilen → Zum Home-Bildschirm → Hinzufügen tippen.",
+    "installAndroid": "Öffne in Chrome das Menü ⋮, wähle „Installieren“ oder „Zum Startbildschirm hinzufügen“ und folge den Anweisungen.",
+    "download": "HTML für die Offline-Nutzung laden",
+    "browserUpdates": "Der Browser sucht bei jedem Öffnen nach Updates.",
+    "updates": "Zum Aktualisieren der installierten App „Updates suchen und installieren“ wählen. Die neue Version wird beim nächsten Öffnen aktiv.",
+    "downloadHelp": "Speichert die aktuelle Version als Offline-HTML. Die installierte App bleibt unverändert. Nach einem Update die Datei erneut herunterladen.",
+    "fixedVersion": "Die HTML-Datei wird auch mit Internetverbindung nicht automatisch aktualisiert. Lade sie für eine neuere Version erneut herunter.",
+    "author": "TaiOne klingt wie Taiwan. Wenn dir diese kleinen Helfer gefallen, hoffe ich, dass dir auch Taiwan ein wenig mehr ans Herz wächst.",
+    "feedback": "Problem melden / Vorschlag / Wunsch",
+    "clear": "Löschen",
+    "checkUpdate": "Updates suchen und installieren",
+    "checking": "Suche läuft…",
+    "latest": "Die Version ist aktuell.",
+    "updated": "Das Update wird beim nächsten Öffnen wirksam.",
+    "updateFailed": "Update fehlgeschlagen. Prüfe die Verbindung und versuche es erneut."
+  },
+  "it": {
+    "name": "Italiano",
+    "pastTitle": "Cronologia versioni",
+    "pastCurrent": "Versione attuale",
+    "pastHint": "Apri una versione fissa in una nuova scheda con impostazioni separate o scarica il file HTML. La versione attuale non cambia.",
+    "openPast": "Apri",
+    "savePast": "Scarica",
+    "pastAll": "Mostra tutte le versioni",
+    "pastLoading": "Caricamento…",
+    "pastEmpty": "Nessuna versione precedente disponibile.",
+    "pastUnavailable": "Controlla la connessione e riapri la cronologia.",
+    "language": "Lingua",
+    "auto": "Automatica",
+    "help": "Guida",
+    "close": "Chiudi",
+    "installApple": "In Safari tocca Condividi → Aggiungi alla schermata Home → Aggiungi.",
+    "installAndroid": "In Chrome, apri il menu ⋮, scegli Installa o Aggiungi a schermata Home e segui le istruzioni.",
+    "download": "Scarica HTML per l’uso offline",
+    "browserUpdates": "Il browser cerca aggiornamenti a ogni apertura.",
+    "updates": "Per aggiornare l’app installata, seleziona «Cerca e installa aggiornamenti». La nuova versione sarà attiva alla prossima apertura.",
+    "downloadHelp": "Salva la versione attuale come HTML offline senza aggiornare l’app installata. Scarica di nuovo il file dopo l’aggiornamento.",
+    "fixedVersion": "Il file HTML non si aggiorna da solo, nemmeno online. Scaricalo di nuovo per ottenere una versione più recente.",
+    "author": "TaiOne suona come Taiwan. Se questi piccoli strumenti ti piacciono, spero che ti facciano amare un po’ di più anche Taiwan.",
+    "feedback": "Segnala problema / suggerimento / idea",
+    "clear": "Azzera",
+    "checkUpdate": "Cerca e installa aggiornamenti",
+    "checking": "Verifica in corso…",
+    "latest": "Hai già la versione più recente.",
+    "updated": "L’aggiornamento sarà applicato alla prossima apertura.",
+    "updateFailed": "Aggiornamento non riuscito. Verifica la connessione e riprova."
+  },
+  "ru": {
+    "name": "Русский",
+    "pastTitle": "История версий",
+    "pastCurrent": "Текущая версия",
+    "pastHint": "Откройте версию без автообновлений в новой вкладке с отдельными настройками или скачайте HTML-файл. Текущая версия не изменится.",
+    "openPast": "Открыть",
+    "savePast": "Скачать",
+    "pastAll": "Все версии",
+    "pastLoading": "Загрузка…",
+    "pastEmpty": "Нет доступных предыдущих версий.",
+    "pastUnavailable": "Проверьте подключение и снова откройте историю версий.",
+    "language": "Язык",
+    "auto": "Автоматически",
+    "help": "Справка",
+    "close": "Закрыть",
+    "installApple": "В Safari нажмите «Поделиться» → «На экран Домой» → «Добавить».",
+    "installAndroid": "В Chrome откройте меню ⋮, выберите «Установить» или «Добавить на главный экран» и следуйте инструкциям.",
+    "download": "Скачать HTML для работы офлайн",
+    "browserUpdates": "При каждом открытии браузер проверяет обновления.",
+    "updates": "Чтобы обновить установленное приложение, нажмите «Проверить и установить обновления». Новая версия откроется при следующем запуске.",
+    "downloadHelp": "Сохраните текущую версию в автономный HTML-файл. Скачивание не обновляет установленное приложение. После обновления скачайте файл снова.",
+    "fixedVersion": "HTML-файл не обновляется автоматически даже при подключении к интернету. Чтобы получить новую версию, скачайте файл ещё раз.",
+    "author": "TaiOne созвучно слову «Тайвань». Надеюсь, если вам понравятся эти маленькие инструменты, Тайвань тоже станет вам чуточку ближе.",
+    "feedback": "Сообщить о проблеме / идея / пожелание",
+    "clear": "Сброс",
+    "checkUpdate": "Проверить и установить обновления",
+    "checking": "Проверка…",
+    "latest": "У вас последняя версия.",
+    "updated": "Новая версия будет доступна при следующем запуске.",
+    "updateFailed": "Не удалось обновить. Проверьте подключение и повторите попытку."
+  },
+  "tr": {
+    "name": "Türkçe",
+    "pastTitle": "Sürüm geçmişi",
+    "pastCurrent": "Geçerli sürüm",
+    "pastHint": "Ayarları ayrı tutulan sabit bir sürümü yeni sekmede açın veya HTML dosyasını indirin. Geçerli sürüm değişmez.",
+    "openPast": "Aç",
+    "savePast": "İndir",
+    "pastAll": "Tüm sürümleri göster",
+    "pastLoading": "Yükleniyor…",
+    "pastEmpty": "Önceki sürüm yok.",
+    "pastUnavailable": "Bağlantıyı kontrol edip sürüm geçmişini yeniden açın.",
+    "language": "Dil",
+    "auto": "Otomatik",
+    "help": "Yardım",
+    "close": "Kapat",
+    "installApple": "Safari’de Paylaş → Ana Ekrana Ekle → Ekle seçeneklerine dokunun.",
+    "installAndroid": "Chrome’da ⋮ menüsünü açın, Yükle veya Ana ekrana ekle seçeneğine dokunun ve talimatları izleyin.",
+    "download": "Çevrimdışı HTML dosyasını indir",
+    "browserUpdates": "Tarayıcı her açılışta güncellemeleri denetler.",
+    "updates": "Yüklü uygulamayı güncellemek için “Güncellemeleri denetle ve yükle” seçeneğine dokunun. Yeni sürüm bir sonraki açılışta etkinleşir.",
+    "downloadHelp": "Geçerli sürümü çevrimdışı HTML olarak kaydeder. Yüklü uygulama güncellenmez. Güncellemeden sonra dosyayı yeniden indirin.",
+    "fixedVersion": "HTML dosyası internete bağlıyken bile otomatik olarak güncellenmez. Yeni sürüm için dosyayı yeniden indirin.",
+    "author": "TaiOne, Tayvan gibi okunuyor. Umarım bu küçük araçları beğenir ve Tayvan’ı da biraz daha seversiniz.",
+    "feedback": "Sorun bildir / öneri / yeni uygulama isteği",
+    "clear": "Sıfırla",
+    "checkUpdate": "Güncellemeleri denetle ve yükle",
+    "checking": "Kontrol ediliyor…",
+    "latest": "Sürüm güncel.",
+    "updated": "Güncelleme bir sonraki açılışta uygulanacak.",
+    "updateFailed": "Güncelleme başarısız. Bağlantıyı kontrol edip tekrar deneyin."
+  },
+  "ar": {
+    "name": "العربية",
+    "pastTitle": "سجل الإصدارات",
+    "pastCurrent": "الإصدار الحالي",
+    "pastHint": "افتح إصدارًا ثابتًا بإعدادات مستقلة في علامة تبويب جديدة أو نزّل ملف HTML. لن يتغير الإصدار الحالي.",
+    "openPast": "فتح",
+    "savePast": "تنزيل",
+    "pastAll": "عرض كل الإصدارات",
+    "pastLoading": "جارٍ التحميل…",
+    "pastEmpty": "لا توجد إصدارات سابقة متاحة.",
+    "pastUnavailable": "تحقق من الاتصال بالإنترنت وافتح سجل الإصدارات مجددًا.",
+    "language": "اللغة",
+    "auto": "تلقائي",
+    "help": "المساعدة",
+    "close": "إغلاق",
+    "installApple": "في Safari اختر مشاركة ← إضافة إلى الشاشة الرئيسية ← إضافة.",
+    "installAndroid": "في Chrome، افتح قائمة ⋮ واختر «تثبيت» أو «إضافة إلى الشاشة الرئيسية»، ثم اتبع التعليمات.",
+    "download": "تنزيل ملف HTML للعمل دون اتصال",
+    "browserUpdates": "يتحقق المتصفح من التحديثات عند كل فتح.",
+    "updates": "لتحديث التطبيق المثبّت، اختر «التحقق من التحديثات وتثبيتها». يسري التحديث عند فتح التطبيق مجددًا.",
+    "downloadHelp": "احفظ الإصدار الحالي كملف HTML للاستخدام دون اتصال. لا يؤدي التنزيل إلى تحديث التطبيق المثبّت. نزّل الملف مجددًا بعد التحديث.",
+    "fixedVersion": "لا يتحدّث ملف HTML تلقائيًا حتى عند الاتصال بالإنترنت. نزّله مرة أخرى للحصول على إصدار أحدث.",
+    "author": "يُشبه نطق TaiOne اسم تايوان. إذا أعجبتك هذه الأدوات الصغيرة، فأتمنى أن تحبّ تايوان أكثر قليلًا أيضًا.",
+    "feedback": "الإبلاغ عن مشكلة / اقتراح / أمنية",
+    "clear": "مسح",
+    "checkUpdate": "التحقق من التحديثات وتثبيتها",
+    "checking": "جارٍ التحقّق…",
+    "latest": "لديك أحدث إصدار.",
+    "updated": "سيُطبَّق التحديث عند فتح التطبيق في المرة القادمة.",
+    "updateFailed": "تعذّر التحديث. تحقّق من الاتصال وحاول مجددًا."
+  },
+  "hi": {
+    "name": "हिन्दी",
+    "pastTitle": "संस्करण इतिहास",
+    "pastCurrent": "मौजूदा संस्करण",
+    "pastHint": "अलग सेटिंग वाला पुराना संस्करण नए टैब में खोलें या HTML फ़ाइल डाउनलोड करें। यह अपने आप अपडेट नहीं होगा और मौजूदा संस्करण नहीं बदलेगा।",
+    "openPast": "खोलें",
+    "savePast": "डाउनलोड करें",
+    "pastAll": "सभी संस्करण दिखाएँ",
+    "pastLoading": "लोड हो रहा है…",
+    "pastEmpty": "कोई पुराना संस्करण उपलब्ध नहीं है।",
+    "pastUnavailable": "इंटरनेट कनेक्शन जाँचें और इतिहास फिर से खोलें।",
+    "language": "भाषा",
+    "auto": "स्वचालित",
+    "help": "सहायता",
+    "close": "बंद करें",
+    "installApple": "Safari में शेयर करें → होम स्क्रीन पर जोड़ें → जोड़ें पर टैप करें।",
+    "installAndroid": "Chrome में ⋮ मेन्यू खोलें, इंस्टॉल करें या होम स्क्रीन पर जोड़ें चुनें और निर्देशों का पालन करें।",
+    "download": "ऑफ़लाइन इस्तेमाल के लिए HTML डाउनलोड करें",
+    "browserUpdates": "ब्राउज़र हर बार खोलने पर अपडेट जाँचता है।",
+    "updates": "इंस्टॉल किए गए ऐप को अपडेट करने के लिए “अपडेट देखें और इंस्टॉल करें” चुनें। अगली बार खोलने पर नया संस्करण चलेगा।",
+    "downloadHelp": "मौजूदा संस्करण को ऑफ़लाइन HTML फ़ाइल में सहेजें। डाउनलोड से इंस्टॉल किया गया ऐप अपडेट नहीं होगा। अपडेट के बाद फ़ाइल फिर डाउनलोड करें।",
+    "fixedVersion": "इंटरनेट से जुड़े होने पर भी HTML फ़ाइल अपने आप अपडेट नहीं होती। नए संस्करण के लिए इसे दोबारा डाउनलोड करें।",
+    "author": "TaiOne सुनने में ताइवान जैसा लगता है। उम्मीद है कि अगर आपको ये छोटे-छोटे टूल पसंद आएँ, तो ताइवान भी थोड़ा और प्यारा लगेगा।",
+    "feedback": "समस्या रिपोर्ट / सुझाव / नए ऐप का अनुरोध",
+    "clear": "रीसेट",
+    "checkUpdate": "अपडेट देखें और इंस्टॉल करें",
+    "checking": "जाँच जारी है…",
+    "latest": "आपके पास नवीनतम संस्करण है।",
+    "updated": "अगली बार ऐप खोलने पर नया संस्करण लागू होगा।",
+    "updateFailed": "अपडेट नहीं हुआ। कनेक्शन जाँचकर फिर प्रयास करें।"
+  },
+  "bn": {
+    "name": "বাংলা",
+    "pastTitle": "সংস্করণের ইতিহাস",
+    "pastCurrent": "বর্তমান সংস্করণ",
+    "pastHint": "আলাদা সেটিংসসহ পুরোনো সংস্করণ নতুন ট্যাবে খুলুন বা HTML ফাইল ডাউনলোড করুন। এটি নিজে থেকে আপডেট হবে না এবং বর্তমান সংস্করণ বদলাবে না।",
+    "openPast": "খুলুন",
+    "savePast": "ডাউনলোড",
+    "pastAll": "সব সংস্করণ দেখুন",
+    "pastLoading": "লোড হচ্ছে…",
+    "pastEmpty": "কোনো পুরোনো সংস্করণ নেই।",
+    "pastUnavailable": "ইন্টারনেট সংযোগ দেখে আবার ইতিহাস খুলুন।",
+    "language": "ভাষা",
+    "auto": "স্বয়ংক্রিয়",
+    "help": "সহায়তা",
+    "close": "বন্ধ করুন",
+    "installApple": "Safari-তে শেয়ার → হোম স্ক্রিনে যোগ করুন → যোগ করুন চাপুন।",
+    "installAndroid": "Chrome-এ ⋮ মেনু খুলুন, ইনস্টল করুন বা হোম স্ক্রিনে যোগ করুন বেছে নিন এবং নির্দেশনা অনুসরণ করুন।",
+    "download": "অফলাইনে ব্যবহারের জন্য HTML ডাউনলোড করুন",
+    "browserUpdates": "ব্রাউজার প্রতিবার খোলার সময় আপডেট খোঁজে।",
+    "updates": "ইনস্টল করা অ্যাপ আপডেট করতে “আপডেট খুঁজুন ও ইনস্টল করুন” বেছে নিন। পরের বার খুললে নতুন সংস্করণ চালু হবে।",
+    "downloadHelp": "বর্তমান সংস্করণ অফলাইন HTML ফাইল হিসেবে রাখুন। ডাউনলোড করলে ইনস্টল করা অ্যাপ আপডেট হয় না। আপডেটের পর আবার ডাউনলোড করুন।",
+    "fixedVersion": "ইন্টারনেট সংযোগ থাকলেও HTML ফাইল নিজে থেকে আপডেট হয় না। নতুন সংস্করণের জন্য আবার ডাউনলোড করুন।",
+    "author": "TaiOne নামটি শুনতে তাইওয়ানের মতো। আশা করি এই ছোট ছোট টুলগুলো আপনার ভালো লাগলে তাইওয়ানকেও আরেকটু বেশি ভালো লাগবে।",
+    "feedback": "সমস্যা জানান / পরামর্শ / নতুন অ্যাপের অনুরোধ",
+    "clear": "মুছুন",
+    "checkUpdate": "আপডেট খুঁজুন ও ইনস্টল করুন",
+    "checking": "যাচাই চলছে…",
+    "latest": "আপনার কাছে সর্বশেষ সংস্করণ আছে।",
+    "updated": "পরের বার অ্যাপ খুললে নতুন সংস্করণ চালু হবে।",
+    "updateFailed": "আপডেট হয়নি। সংযোগ দেখে আবার চেষ্টা করুন।"
+  },
+  "id": {
+    "name": "Bahasa Indonesia",
+    "pastTitle": "Riwayat versi",
+    "pastCurrent": "Versi saat ini",
+    "pastHint": "Buka versi tetap di tab baru dengan pengaturan terpisah atau unduh file HTML. Versi saat ini tidak berubah.",
+    "openPast": "Buka",
+    "savePast": "Unduh",
+    "pastAll": "Tampilkan semua versi",
+    "pastLoading": "Memuat…",
+    "pastEmpty": "Belum ada versi sebelumnya.",
+    "pastUnavailable": "Periksa koneksi internet dan buka kembali riwayat versi.",
+    "language": "Bahasa",
+    "auto": "Otomatis",
+    "help": "Bantuan",
+    "close": "Tutup",
+    "installApple": "Di Safari, ketuk Bagikan → Tambah ke Layar Utama → Tambah.",
+    "installAndroid": "Di Chrome, buka menu ⋮, pilih Instal atau Tambahkan ke layar utama, lalu ikuti petunjuknya.",
+    "download": "Unduh HTML untuk penggunaan offline",
+    "browserUpdates": "Browser memeriksa pembaruan setiap kali dibuka.",
+    "updates": "Untuk memperbarui aplikasi terinstal, pilih “Periksa dan instal pembaruan”. Versi baru berlaku saat aplikasi dibuka kembali.",
+    "downloadHelp": "Simpan versi saat ini sebagai HTML luring. Unduhan tidak memperbarui aplikasi terinstal. Unduh kembali setelah memperbarui aplikasi.",
+    "fixedVersion": "File HTML tidak diperbarui otomatis meskipun terhubung ke internet. Unduh lagi untuk mendapatkan versi yang lebih baru.",
+    "author": "TaiOne terdengar seperti Taiwan. Jika Anda menyukai alat-alat kecil ini, semoga Anda juga makin menyukai Taiwan.",
+    "feedback": "Laporkan masalah / saran / ide aplikasi",
+    "clear": "Hapus",
+    "checkUpdate": "Periksa dan instal pembaruan",
+    "checking": "Memeriksa…",
+    "latest": "Versi sudah terbaru.",
+    "updated": "Pembaruan akan diterapkan saat aplikasi dibuka kembali.",
+    "updateFailed": "Pembaruan gagal. Periksa koneksi dan coba lagi."
+  },
+  "vi": {
+    "name": "Tiếng Việt",
+    "pastTitle": "Lịch sử phiên bản",
+    "pastCurrent": "Phiên bản hiện tại",
+    "pastHint": "Mở phiên bản cố định trong thẻ mới với cài đặt riêng hoặc tải tệp HTML. Phiên bản hiện tại không thay đổi.",
+    "openPast": "Mở",
+    "savePast": "Tải xuống",
+    "pastAll": "Hiện tất cả phiên bản",
+    "pastLoading": "Đang tải…",
+    "pastEmpty": "Chưa có phiên bản cũ.",
+    "pastUnavailable": "Kiểm tra kết nối rồi mở lại lịch sử phiên bản.",
+    "language": "Ngôn ngữ",
+    "auto": "Tự động",
+    "help": "Hướng dẫn",
+    "close": "Đóng",
+    "installApple": "Trong Safari, chạm Chia sẻ → Thêm vào MH chính → Thêm.",
+    "installAndroid": "Trong Chrome, mở trình đơn ⋮, chọn Cài đặt hoặc Thêm vào màn hình chính rồi làm theo hướng dẫn.",
+    "download": "Tải tệp HTML dùng ngoại tuyến",
+    "browserUpdates": "Trình duyệt kiểm tra cập nhật mỗi khi mở.",
+    "updates": "Để cập nhật ứng dụng đã cài, chọn “Kiểm tra và cài đặt bản cập nhật”. Phiên bản mới có hiệu lực vào lần mở tiếp theo.",
+    "downloadHelp": "Lưu phiên bản hiện tại dưới dạng HTML ngoại tuyến. Việc tải xuống không cập nhật ứng dụng đã cài. Hãy tải lại tệp sau khi cập nhật.",
+    "fixedVersion": "Tệp HTML không tự cập nhật ngay cả khi có mạng. Hãy tải lại để dùng phiên bản mới hơn.",
+    "author": "TaiOne nghe gần giống Taiwan, tên tiếng Anh của Đài Loan. Nếu bạn thích những công cụ nhỏ này, hy vọng bạn cũng sẽ yêu Đài Loan thêm một chút.",
+    "feedback": "Báo lỗi / góp ý / đề xuất ứng dụng",
+    "clear": "Xóa",
+    "checkUpdate": "Kiểm tra và cài đặt bản cập nhật",
+    "checking": "Đang kiểm tra…",
+    "latest": "Bạn đang dùng phiên bản mới nhất.",
+    "updated": "Bản cập nhật sẽ có hiệu lực khi mở ứng dụng lần tới.",
+    "updateFailed": "Không thể cập nhật. Hãy kiểm tra kết nối và thử lại."
+  },
+  "th": {
+    "name": "ไทย",
+    "pastTitle": "ประวัติเวอร์ชัน",
+    "pastCurrent": "เวอร์ชันปัจจุบัน",
+    "pastHint": "เปิดเวอร์ชันเก่าที่ไม่อัปเดตอัตโนมัติในแท็บใหม่โดยแยกการตั้งค่า หรือดาวน์โหลดไฟล์ HTML เวอร์ชันปัจจุบันจะไม่เปลี่ยนแปลง",
+    "openPast": "เปิด",
+    "savePast": "ดาวน์โหลด",
+    "pastAll": "แสดงทุกเวอร์ชัน",
+    "pastLoading": "กำลังโหลด…",
+    "pastEmpty": "ไม่มีเวอร์ชันเก่าให้ใช้",
+    "pastUnavailable": "ตรวจสอบการเชื่อมต่อแล้วเปิดประวัติเวอร์ชันอีกครั้ง",
+    "language": "ภาษา",
+    "auto": "อัตโนมัติ",
+    "help": "วิธีใช้",
+    "close": "ปิด",
+    "installApple": "ใน Safari แตะแชร์ → เพิ่มไปยังหน้าจอโฮม → เพิ่ม",
+    "installAndroid": "ใน Chrome ให้เปิดเมนู ⋮ เลือกติดตั้งหรือเพิ่มลงในหน้าจอหลัก แล้วทำตามคำแนะนำ",
+    "download": "ดาวน์โหลด HTML สำหรับใช้ออฟไลน์",
+    "browserUpdates": "เบราว์เซอร์จะตรวจสอบการอัปเดตทุกครั้งที่เปิด",
+    "updates": "หากต้องการอัปเดตแอปที่ติดตั้ง ให้เลือก “ตรวจสอบและติดตั้งการอัปเดต” เวอร์ชันใหม่จะมีผลเมื่อเปิดครั้งถัดไป",
+    "downloadHelp": "บันทึกเวอร์ชันปัจจุบันเป็นไฟล์ HTML ออฟไลน์ การดาวน์โหลดจะไม่อัปเดตแอปที่ติดตั้ง โปรดดาวน์โหลดไฟล์อีกครั้งหลังอัปเดต",
+    "fixedVersion": "ไฟล์ HTML จะไม่อัปเดตอัตโนมัติแม้จะเชื่อมต่ออินเทอร์เน็ต หากต้องการเวอร์ชันใหม่ ให้ดาวน์โหลดอีกครั้ง",
+    "author": "TaiOne ออกเสียงคล้ายกับคำว่าไต้หวัน ถ้าคุณชอบเครื่องมือเล็ก ๆ เหล่านี้ ก็หวังว่าคุณจะชอบไต้หวันมากขึ้นอีกนิดด้วย",
+    "feedback": "แจ้งปัญหา / ข้อเสนอแนะ / ขอแอปใหม่",
+    "clear": "ล้าง",
+    "checkUpdate": "ตรวจสอบและติดตั้งการอัปเดต",
+    "checking": "กำลังตรวจสอบ…",
+    "latest": "คุณใช้เวอร์ชันล่าสุดแล้ว",
+    "updated": "เวอร์ชันใหม่จะมีผลเมื่อเปิดแอปครั้งถัดไป",
+    "updateFailed": "อัปเดตไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+  }
+};
+
+function matchLanguage(tag) {
+  if (!tag) return;
+  const [base, ...parts] = tag.toLowerCase().replaceAll('_', '-').split('-');
+  if (base === 'zh') {
+    if (parts.includes('hant')) return 'zh-TW';
+    if (parts.includes('hans')) return 'zh-CN';
+    return parts.some(part => ['tw', 'hk', 'mo'].includes(part)) ? 'zh-TW' : 'zh-CN';
+  }
+  if (Object.hasOwn(messages, base)) return base;
+}
+
+function detectLanguage(preferences, language) {
+  const primary = preferences?.[0] || language;
+  return matchLanguage(primary) || 'en';
+}
+
+const uiMessages = {
+  "en": {
+    "appTitle": "Sketch Board",
+    "export": "Export",
+    "exportTitle": "Export & Backup",
+    "transparentBg": "Transparent background",
+    "exportPng": "Download PNG",
+    "exportSvg": "Download SVG",
+    "copySvg": "Copy SVG",
+    "backupTitle": "Local archive (JSON)",
+    "backupHint": "Save your editable board to a JSON file, or restore it later. Zero cloud upload.",
+    "saveJson": "Save JSON",
+    "loadJson": "Open JSON",
+    "boardActions": "Board",
+    "loadSample": "Load sample",
+    "clearBoard": "Clear canvas",
+    "stroke": "Stroke",
+    "fill": "Fill",
+    "width": "Width",
+    "lineStyle": "Line",
+    "solid": "Solid",
+    "dashed": "Dash",
+    "sloppiness": "Feel",
+    "clean": "Clean",
+    "sketch": "Sketch",
+    "bold": "Bold",
+    "fontSize": "Text",
+    "back": "Back",
+    "front": "Front",
+    "quickTipsTitle": "Quick guide",
+    "tip1": "Drag shapes to move, drag corners to resize, double-click any shape or arrow to edit text.",
+    "tip2": "Arrows snap to nearby shape edges and follow automatically when shapes move.",
+    "tip3": "Wheel or pinch to zoom; hold Space or pick Pan to drift across the infinite canvas.",
+    "tip4": "All sketches stay strictly in your browser storage. Export JSON for backup anytime.",
+    "prefsTitle": "Canvas preferences",
+    "snapLabel": "Snap to 24px grid",
+    "shortcutsTitle": "Shortcuts",
+    "undo": "Undo",
+    "redo": "Redo",
+    "style": "Style",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "zoomReset": "Fit to content",
+    "toolSelect": "Select",
+    "toolPan": "Pan",
+    "toolPen": "Pen",
+    "toolRect": "Rectangle",
+    "toolDiamond": "Diamond",
+    "toolEllipse": "Ellipse",
+    "toolArrow": "Arrow",
+    "toolLine": "Line",
+    "toolText": "Text",
+    "toggleGrid": "Toggle dot grid",
+    "canvasLabel": "Sketch canvas",
+    "editLabel": "Edit label",
+    "strokeColors": ["Charcoal", "Forest", "Slate blue", "Terracotta", "Ochre", "Sage"],
+    "fillColors": ["None", "Cream", "Mist blue", "Soft sage", "Blush", "Butter"],
+    "toastPng": "PNG downloaded.",
+    "toastSvg": "SVG downloaded.",
+    "toastSvgCopied": "SVG copied to clipboard.",
+    "toastCopyFail": "Could not copy SVG.",
+    "toastJsonSaved": "JSON backup saved.",
+    "toastJsonLoaded": "Board restored from JSON.",
+    "toastJsonInvalid": "Invalid or unreadable JSON file.",
+    "toastSampleLoaded": "Sample diagram loaded.",
+    "toastCleared": "Canvas cleared. Undo to restore.",
+    "toastNothingExport": "Nothing to export yet.",
+    "toastSavedFail": "Browser storage full. Export JSON to keep your work.",
+    "toastGridOn": "Dot grid on.",
+    "toastGridOff": "Dot grid off.",
+    "toastSnapOn": "Grid snap on.",
+    "toastSnapOff": "Grid snap off.",
+    "toastDuplicated": "Duplicated.",
+    "confirmClear": "Clear all shapes? You can still press Undo right after.",
+    "sampleIdea": "Idea",
+    "sampleSketch": "Sketch",
+    "sampleDecision": "Clear?",
+    "sampleShip": "Ship",
+    "sampleNote": "Double-click to edit · drag to move",
+    "sampleYes": "yes",
+    "sampleLoop": "refine"
+  },
+  "zh-TW": {
+    "appTitle": "手繪白板",
+    "export": "匯出",
+    "exportTitle": "匯出與備份",
+    "transparentBg": "透明背景",
+    "exportPng": "下載 PNG",
+    "exportSvg": "下載 SVG",
+    "copySvg": "複製 SVG",
+    "backupTitle": "本機存檔（JSON）",
+    "backupHint": "將可編輯畫布存成 JSON 檔，隨時匯回續畫。零雲端上傳。",
+    "saveJson": "儲存 JSON",
+    "loadJson": "開啟 JSON",
+    "boardActions": "畫布",
+    "loadSample": "載入範例",
+    "clearBoard": "清空畫布",
+    "stroke": "筆觸",
+    "fill": "填色",
+    "width": "粗細",
+    "lineStyle": "線型",
+    "solid": "實線",
+    "dashed": "虛線",
+    "sloppiness": "手感",
+    "clean": "俐落",
+    "sketch": "手繪",
+    "bold": "粗獷",
+    "fontSize": "字級",
+    "back": "置底",
+    "front": "置頂",
+    "quickTipsTitle": "快速上手",
+    "tip1": "拖曳移動圖形、拖曳角點縮放，連點圖形或箭頭即可編輯文字。",
+    "tip2": "箭頭會自動吸附圖形邊緣，移動圖形時連線會跟著連動。",
+    "tip3": "滾輪或雙指縮放；按住空白鍵或切到「抓手」即可平移無限畫布。",
+    "tip4": "所有草圖只保存在你的瀏覽器本機，隨時可匯出 JSON 備份。",
+    "prefsTitle": "畫布偏好",
+    "snapLabel": "對齊 24px 格點",
+    "shortcutsTitle": "快捷鍵",
+    "undo": "復原",
+    "redo": "重做",
+    "style": "樣式",
+    "duplicate": "複製",
+    "delete": "刪除",
+    "zoomOut": "縮小",
+    "zoomIn": "放大",
+    "zoomReset": "符合內容",
+    "toolSelect": "選取",
+    "toolPan": "抓手",
+    "toolPen": "畫筆",
+    "toolRect": "矩形",
+    "toolDiamond": "菱形",
+    "toolEllipse": "圓形",
+    "toolArrow": "箭頭",
+    "toolLine": "直線",
+    "toolText": "文字",
+    "toggleGrid": "切換點陣格線",
+    "canvasLabel": "手繪白板畫布",
+    "editLabel": "編輯文字",
+    "strokeColors": ["炭黑", "森綠", "石板藍", "磚紅", "赭黃", "鼠尾草"],
+    "fillColors": ["無", "暖紙", "霧藍", "淡苔", "淡陶", "奶油"],
+    "toastPng": "已下載 PNG。",
+    "toastSvg": "已下載 SVG。",
+    "toastSvgCopied": "已複製 SVG。",
+    "toastCopyFail": "無法複製 SVG。",
+    "toastJsonSaved": "已儲存 JSON 備份。",
+    "toastJsonLoaded": "已從 JSON 還原畫布。",
+    "toastJsonInvalid": "JSON 檔案格式不正確。",
+    "toastSampleLoaded": "已載入範例流程圖。",
+    "toastCleared": "已清空畫布，可按「復原」救回。",
+    "toastNothingExport": "目前沒有可匯出的內容。",
+    "toastSavedFail": "瀏覽器空間不足，請匯出 JSON 保存。",
+    "toastGridOn": "已開啟點陣格線。",
+    "toastGridOff": "已關閉點陣格線。",
+    "toastSnapOn": "已開啟格點對齊。",
+    "toastSnapOff": "已關閉格點對齊。",
+    "toastDuplicated": "已複製圖形。",
+    "confirmClear": "確定清空畫布？清空後仍可立即按「復原」。",
+    "sampleIdea": "構想",
+    "sampleSketch": "架構草圖",
+    "sampleDecision": "清楚嗎？",
+    "sampleShip": "交付",
+    "sampleNote": "連點編輯文字 · 拖曳自由移動",
+    "sampleYes": "是",
+    "sampleLoop": "調整"
+  }
+};
+
+function getUI(code) {
+  return uiMessages[code] || uiMessages.en;
+}
+
+if (typeof module !== 'undefined') module.exports = { messages, uiMessages, getUI, matchLanguage, detectLanguage };
+</script>
+<script>
+'use strict';
+
+// Pure deterministic hand-drawn sketchy geometry + Canvas2D & SVG dual renderer.
+// Zero external dependencies; identical output across live board, SVG export, and PNG export.
+const Sketch = (() => {
+  const STROKE_PALETTE = ['#252c29', '#2f5646', '#2d567c', '#b84a39', '#9c6b1f', '#4c7361'];
+  const FILL_PALETTE = ['transparent', '#f5efe0', '#e6eff6', '#e7f0ea', '#f7e8e4', '#f8f1d7'];
+  const VALID_TYPES = new Set(['rect', 'diamond', 'ellipse', 'line', 'arrow', 'pen', 'text']);
+  const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", sans-serif';
+
+  // Fast deterministic PRNG (Mulberry32) so shapes never flicker during drag/zoom.
+  function rng(seed) {
+    let a = (seed >>> 0) || 1;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashStr(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // Generate sketchy quadratic-bezier segment commands between two points.
+  function roughLineOps(x1, y1, x2, y2, roughness, rand, doublePass = true) {
+    const ops = [];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 0.01) return ops;
+    const r = Math.max(0, roughness || 0);
+    if (r === 0) {
+      ops.push({ t: 'M', x: x1, y: y1 }, { t: 'L', x: x2, y: y2 });
+      return ops;
+    }
+    const maxOffset = Math.min(len * 0.06, 2.2 * r);
+    const passes = doublePass ? 2 : 1;
+    for (let p = 0; p < passes; p++) {
+      const jitter = () => (rand() * 2 - 1) * maxOffset * (p === 0 ? 1 : 0.72);
+      const nx = -(y2 - y1) / len;
+      const ny = (x2 - x1) / len;
+      const bow = (rand() * 2 - 1) * maxOffset * 0.9;
+      const mx = (x1 + x2) / 2 + nx * bow;
+      const my = (y1 + y2) / 2 + ny * bow;
+      const sx = x1 + jitter() * 0.55;
+      const sy = y1 + jitter() * 0.55;
+      const ex = x2 + jitter() * 0.55;
+      const ey = y2 + jitter() * 0.55;
+      ops.push({ t: 'M', x: sx, y: sy }, { t: 'Q', cx: mx, cy: my, x: ex, y: ey });
+    }
+    return ops;
+  }
+
+  // Generate closed hand-drawn rounded rectangle polygon contour.
+  function rectPolygon(x, y, w, h, r = 10) {
+    const rx = Math.max(0, Math.min(r, Math.abs(w) / 4, Math.abs(h) / 4));
+    if (rx < 1) {
+      return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    }
+    return [
+      [x + rx, y], [x + w - rx, y],
+      [x + w, y + rx], [x + w, y + h - rx],
+      [x + w - rx, y + h], [x + rx, y + h],
+      [x, y + h - rx], [x, y + rx]
+    ];
+  }
+
+  function ellipsePoints(cx, cy, rx, ry, steps = 28, roughness = 0, rand = null) {
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      const j = roughness > 0 && rand ? (rand() * 2 - 1) * 1.45 * roughness : 0;
+      pts.push([cx + Math.cos(angle) * (rx + j), cy + Math.sin(angle) * (ry + j)]);
+    }
+    return pts;
+  }
+
+  // Smooth closed loop through polygon points via midpoints.
+  function smoothClosedOps(pts) {
+    if (pts.length < 3) return [];
+    const ops = [];
+    const last = pts[pts.length - 1];
+    const first = pts[0];
+    ops.push({ t: 'M', x: (last[0] + first[0]) / 2, y: (last[1] + first[1]) / 2 });
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const next = pts[(i + 1) % pts.length];
+      ops.push({ t: 'Q', cx: p[0], cy: p[1], x: (p[0] + next[0]) / 2, y: (p[1] + next[1]) / 2 });
+    }
+    ops.push({ t: 'Z' });
+    return ops;
+  }
+
+  function smoothOpenOps(pts) {
+    if (pts.length === 0) return [];
+    if (pts.length === 1) return [{ t: 'M', x: pts[0][0], y: pts[0][1] }, { t: 'L', x: pts[0][0] + 0.1, y: pts[0][1] + 0.1 }];
+    if (pts.length === 2) return [{ t: 'M', x: pts[0][0], y: pts[0][1] }, { t: 'L', x: pts[1][0], y: pts[1][1] }];
+    const ops = [{ t: 'M', x: pts[0][0], y: pts[0][1] }];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+      const my = (pts[i][1] + pts[i + 1][1]) / 2;
+      ops.push({ t: 'Q', cx: pts[i][0], cy: pts[i][1], x: mx, y: my });
+    }
+    const last = pts[pts.length - 1];
+    ops.push({ t: 'L', x: last[0], y: last[1] });
+    return ops;
+  }
+
+  function opsToSvgPath(ops) {
+    return ops.map(op => {
+      if (op.t === 'M') return `M${op.x.toFixed(1)} ${op.y.toFixed(1)}`;
+      if (op.t === 'L') return `L${op.x.toFixed(1)} ${op.y.toFixed(1)}`;
+      if (op.t === 'Q') return `Q${op.cx.toFixed(1)} ${op.cy.toFixed(1)} ${op.x.toFixed(1)} ${op.y.toFixed(1)}`;
+      return 'Z';
+    }).join(' ');
+  }
+
+  function traceOpsCanvas(ctx, ops) {
+    ctx.beginPath();
+    for (const op of ops) {
+      if (op.t === 'M') ctx.moveTo(op.x, op.y);
+      else if (op.t === 'L') ctx.lineTo(op.x, op.y);
+      else if (op.t === 'Q') ctx.quadraticCurveTo(op.cx, op.cy, op.x, op.y);
+      else if (op.t === 'Z') ctx.closePath();
+    }
+  }
+
+  function getShapeBounds(el) {
+    if (el.type === 'pen' || el.type === 'line' || el.type === 'arrow') {
+      if (el.points && el.points.length) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [px, py] of el.points) {
+          if (px < minX) minX = px;
+          if (py < minY) minY = py;
+          if (px > maxX) maxX = px;
+          if (py > maxY) maxY = py;
+        }
+        return { x: el.x + minX, y: el.y + minY, w: Math.max(2, maxX - minX), h: Math.max(2, maxY - minY) };
+      }
+      const x1 = Math.min(el.x, el.x + (el.w || 0));
+      const y1 = Math.min(el.y, el.y + (el.h || 0));
+      return { x: x1, y: y1, w: Math.max(2, Math.abs(el.w || 0)), h: Math.max(2, Math.abs(el.h || 0)) };
+    }
+    if (el.type === 'text') {
+      const fs = el.fontSize || 20;
+      const lines = String(el.text || ' ').split('\n');
+      const estW = Math.max(40, ...lines.map(l => measureTextApprox(l, fs)));
+      const estH = Math.max(fs * 1.4, lines.length * fs * 1.32);
+      return { x: el.x, y: el.y, w: Math.max(el.w || 0, estW + 12), h: Math.max(el.h || 0, estH + 6) };
+    }
+    const x = el.w >= 0 ? el.x : el.x + el.w;
+    const y = el.h >= 0 ? el.y : el.y + el.h;
+    return { x, y, w: Math.abs(el.w), h: Math.abs(el.h) };
+  }
+
+  function measureTextApprox(line, fs) {
+    let w = 0;
+    for (const ch of String(line || '')) {
+      w += ch.charCodeAt(0) > 255 ? fs * 1.02 : fs * 0.56;
+    }
+    return w;
+  }
+
+  function shapeAnchorPoint(el, towardX, towardY) {
+    const b = getShapeBounds(el);
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const dx = towardX - cx;
+    const dy = towardY - cy;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return { x: cx, y: b.y + b.h };
+    const ux = dx / len;
+    const uy = dy / len;
+    if (el.type === 'ellipse') {
+      const rx = b.w / 2;
+      const ry = b.h / 2;
+      const denom = Math.hypot(ux / Math.max(rx, 1), uy / Math.max(ry, 1));
+      const t = denom > 0 ? 1 / denom : 0;
+      return { x: cx + ux * (t + 5), y: cy + uy * (t + 5) };
+    }
+    if (el.type === 'diamond') {
+      const rx = Math.max(b.w / 2, 1);
+      const ry = Math.max(b.h / 2, 1);
+      const t = 1 / (Math.abs(ux) / rx + Math.abs(uy) / ry);
+      return { x: cx + ux * (t + 6), y: cy + uy * (t + 6) };
+    }
+    // Rect / text box intersection
+    const hx = Math.max(b.w / 2, 1) + 5;
+    const hy = Math.max(b.h / 2, 1) + 5;
+    const tx = Math.abs(ux) > 1e-4 ? hx / Math.abs(ux) : Infinity;
+    const ty = Math.abs(uy) > 1e-4 ? hy / Math.abs(uy) : Infinity;
+    const t = Math.min(tx, ty);
+    return { x: cx + ux * t, y: cy + uy * t };
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-5) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function findSnapTarget(elements, wx, wy, excludeId, threshold = 24) {
+    let best = null;
+    let bestDist = threshold;
+    for (let i = elements.length - 1; i >= 0; i--) {
+      const el = elements[i];
+      if (el.id === excludeId || el.type === 'line' || el.type === 'arrow' || el.type === 'pen') continue;
+      const b = getShapeBounds(el);
+      const dx = Math.max(b.x - wx, 0, wx - (b.x + b.w));
+      const dy = Math.max(b.y - wy, 0, wy - (b.y + b.h));
+      const d = Math.hypot(dx, dy);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = el;
+      }
+    }
+    return best;
+  }
+
+  function resolveArrowEndpoints(el, mapById) {
+    let x1 = el.x;
+    let y1 = el.y;
+    let x2 = el.x + (el.w || 0);
+    let y2 = el.y + (el.h || 0);
+    const startTarget = el.startBinding && mapById.get(el.startBinding);
+    const endTarget = el.endBinding && mapById.get(el.endBinding);
+    const startCenter = startTarget ? (() => { const b = getShapeBounds(startTarget); return [b.x + b.w / 2, b.y + b.h / 2]; })() : [x1, y1];
+    const endCenter = endTarget ? (() => { const b = getShapeBounds(endTarget); return [b.x + b.w / 2, b.y + b.h / 2]; })() : [x2, y2];
+    if (startTarget) {
+      const pt = shapeAnchorPoint(startTarget, endCenter[0], endCenter[1]);
+      x1 = pt.x; y1 = pt.y;
+    }
+    if (endTarget) {
+      const pt = shapeAnchorPoint(endTarget, startCenter[0], startCenter[1]);
+      x2 = pt.x; y2 = pt.y;
+    }
+    return { x1, y1, x2, y2 };
+  }
+
+  function buildElementGeometry(el, mapById) {
+    const rand = rng(el.seed || hashStr(el.id));
+    const rough = el.roughness ?? 1;
+    let fillOps = null;
+    let strokeOps = [];
+    let labelPos = null;
+
+    if (el.type === 'rect') {
+      const b = getShapeBounds(el);
+      const r = Math.min(12, b.w / 5, b.h / 5);
+      if (el.fill && el.fill !== 'transparent') {
+        fillOps = smoothClosedOps(rectPolygon(b.x, b.y, b.w, b.h, r));
+      }
+      if (rough === 0) {
+        strokeOps = smoothClosedOps(rectPolygon(b.x, b.y, b.w, b.h, r));
+      } else {
+        const corners = [
+          [b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]
+        ];
+        for (let i = 0; i < 4; i++) {
+          const p1 = corners[i];
+          const p2 = corners[(i + 1) % 4];
+          strokeOps.push(...roughLineOps(p1[0], p1[1], p2[0], p2[1], rough, rand, true));
+        }
+      }
+      labelPos = { x: b.x + b.w / 2, y: b.y + b.h / 2, maxW: Math.max(24, b.w - 18) };
+    } else if (el.type === 'diamond') {
+      const b = getShapeBounds(el);
+      const pts = [
+        [b.x + b.w / 2, b.y],
+        [b.x + b.w, b.y + b.h / 2],
+        [b.x + b.w / 2, b.y + b.h],
+        [b.x, b.y + b.h / 2]
+      ];
+      if (el.fill && el.fill !== 'transparent') {
+        fillOps = [{ t: 'M', x: pts[0][0], y: pts[0][1] },
+          { t: 'L', x: pts[1][0], y: pts[1][1] },
+          { t: 'L', x: pts[2][0], y: pts[2][1] },
+          { t: 'L', x: pts[3][0], y: pts[3][1] },
+          { t: 'Z' }];
+      }
+      if (rough === 0) {
+        strokeOps = [{ t: 'M', x: pts[0][0], y: pts[0][1] },
+          { t: 'L', x: pts[1][0], y: pts[1][1] },
+          { t: 'L', x: pts[2][0], y: pts[2][1] },
+          { t: 'L', x: pts[3][0], y: pts[3][1] },
+          { t: 'Z' }];
+      } else {
+        for (let i = 0; i < 4; i++) {
+          strokeOps.push(...roughLineOps(pts[i][0], pts[i][1], pts[(i + 1) % 4][0], pts[(i + 1) % 4][1], rough, rand, true));
+        }
+      }
+      labelPos = { x: b.x + b.w / 2, y: b.y + b.h / 2, maxW: Math.max(24, b.w * 0.58) };
+    } else if (el.type === 'ellipse') {
+      const b = getShapeBounds(el);
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      const rx = Math.max(2, b.w / 2);
+      const ry = Math.max(2, b.h / 2);
+      if (el.fill && el.fill !== 'transparent') {
+        fillOps = smoothClosedOps(ellipsePoints(cx, cy, rx, ry, 28, rough * 0.4, rand));
+      }
+      strokeOps = smoothClosedOps(ellipsePoints(cx, cy, rx, ry, 28, rough * 0.55, rand));
+      if (rough > 0) {
+        strokeOps.push(...smoothClosedOps(ellipsePoints(cx, cy, rx, ry, 24, rough * 0.7, rand)));
+      }
+      labelPos = { x: cx, y: cy, maxW: Math.max(24, b.w * 0.74) };
+    } else if (el.type === 'line' || el.type === 'arrow') {
+      const { x1, y1, x2, y2 } = resolveArrowEndpoints(el, mapById);
+      strokeOps.push(...roughLineOps(x1, y1, x2, y2, rough, rand, rough > 0));
+      if (el.type === 'arrow') {
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const headLen = Math.max(10, Math.min(20, Math.hypot(x2 - x1, y2 - y1) * 0.25));
+        const a1 = angle + Math.PI * 0.82;
+        const a2 = angle - Math.PI * 0.82;
+        strokeOps.push(...roughLineOps(x2, y2, x2 + Math.cos(a1) * headLen, y2 + Math.sin(a1) * headLen, rough * 0.6, rand, false));
+        strokeOps.push(...roughLineOps(x2, y2, x2 + Math.cos(a2) * headLen, y2 + Math.sin(a2) * headLen, rough * 0.6, rand, false));
+      }
+      labelPos = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 12, maxW: 160, isConnectorLabel: true };
+    } else if (el.type === 'pen') {
+      const absPts = (el.points || []).map(([px, py]) => [el.x + px, el.y + py]);
+      strokeOps = smoothOpenOps(absPts);
+    } else if (el.type === 'text') {
+      const b = getShapeBounds(el);
+      labelPos = { x: b.x + b.w / 2, y: b.y + b.h / 2, maxW: Math.max(40, b.w) };
+    }
+    return { fillOps, strokeOps, labelPos };
+  }
+
+  function wrapLabel(text, maxW, fs) {
+    const paragraphs = String(text || '').split('\n');
+    const lines = [];
+    for (const para of paragraphs) {
+      if (!para.length) { lines.push(''); continue; }
+      let line = '';
+      for (const ch of para) {
+        const next = line + ch;
+        if (measureTextApprox(next, fs) > maxW && line.length > 0) {
+          if (ch === ' ') {
+            lines.push(line);
+            line = '';
+            continue;
+          }
+          const lastSpace = line.lastIndexOf(' ');
+          if (lastSpace > 0 && lastSpace > line.length - 10) {
+            lines.push(line.slice(0, lastSpace));
+            line = line.slice(lastSpace + 1) + ch;
+          } else {
+            lines.push(line);
+            line = ch;
+          }
+        } else {
+          line = next;
+        }
+      }
+      if (line.length) lines.push(line);
+    }
+    return lines;
+  }
+
+  function drawElementCanvas(ctx, el, mapById, paperColor = '#f7f5ef') {
+    const { fillOps, strokeOps, labelPos } = buildElementGeometry(el, mapById);
+    const sw = el.strokeWidth || 2;
+    const strokeColor = el.stroke || STROKE_PALETTE[0];
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (fillOps) {
+      traceOpsCanvas(ctx, fillOps);
+      ctx.fillStyle = el.fill;
+      ctx.fill();
+    }
+    if (strokeOps.length) {
+      traceOpsCanvas(ctx, strokeOps);
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = el.type === 'pen' ? sw * 1.15 : sw;
+      if (el.strokeStyle === 'dashed') ctx.setLineDash([sw * 3.4, sw * 2.6]);
+      else ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (el.text && el.text.trim() && labelPos) {
+      const fs = el.fontSize || 18;
+      const lines = wrapLabel(el.text, labelPos.maxW, fs);
+      const lh = fs * 1.3;
+      const totalH = lines.length * lh;
+      ctx.font = `${el.type === 'text' ? 500 : 600} ${fs}px ${FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (labelPos.isConnectorLabel) {
+        const boxW = Math.max(...lines.map(l => ctx.measureText(l).width)) + 10;
+        ctx.fillStyle = paperColor;
+        ctx.fillRect(labelPos.x - boxW / 2, labelPos.y - totalH / 2 - 2, boxW, totalH + 4);
+      }
+
+      ctx.fillStyle = el.type === 'text' ? strokeColor : '#252c29';
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, labelPos.x, labelPos.y - totalH / 2 + lh * (idx + 0.5));
+      });
+    }
+    ctx.restore();
+  }
+
+  function hitTestElement(el, wx, wy, mapById, pad = 10) {
+    if (el.type === 'line' || el.type === 'arrow') {
+      const { x1, y1, x2, y2 } = resolveArrowEndpoints(el, mapById);
+      return distToSegment(wx, wy, x1, y1, x2, y2) <= pad + (el.strokeWidth || 2);
+    }
+    if (el.type === 'pen') {
+      const pts = el.points || [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (distToSegment(wx, wy, el.x + pts[i][0], el.y + pts[i][1], el.x + pts[i + 1][0], el.y + pts[i + 1][1]) <= pad + (el.strokeWidth || 2)) {
+          return true;
+        }
+      }
+      if (pts.length === 1) {
+        return Math.hypot(wx - (el.x + pts[0][0]), wy - (el.y + pts[0][1])) <= pad + 4;
+      }
+      return false;
+    }
+    const b = getShapeBounds(el);
+    return wx >= b.x - pad && wx <= b.x + b.w + pad && wy >= b.y - pad && wy <= b.y + b.h + pad;
+  }
+
+  function computeBoardBounds(elements, mapById, padding = 36) {
+    if (!elements.length) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const el of elements) {
+      if (el.type === 'line' || el.type === 'arrow') {
+        const { x1, y1, x2, y2 } = resolveArrowEndpoints(el, mapById);
+        minX = Math.min(minX, x1, x2);
+        minY = Math.min(minY, y1, y2);
+        maxX = Math.max(maxX, x1, x2);
+        maxY = Math.max(maxY, y1, y2);
+      } else {
+        const b = getShapeBounds(el);
+        minX = Math.min(minX, b.x);
+        minY = Math.min(minY, b.y);
+        maxX = Math.max(maxX, b.x + b.w);
+        maxY = Math.max(maxY, b.y + b.h);
+      }
+    }
+    return {
+      x: minX - padding,
+      y: minY - padding,
+      w: Math.max(120, maxX - minX + padding * 2),
+      h: Math.max(90, maxY - minY + padding * 2)
+    };
+  }
+
+  function escapeXml(str) {
+    return String(str ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+  }
+
+  function exportSvgString(elements, { transparent = true, paperColor = '#f7f5ef', padding = 36 } = {}) {
+    const mapById = new Map(elements.map(e => [e.id, e]));
+    const bounds = computeBoardBounds(elements, mapById, padding);
+    if (!bounds) return null;
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x.toFixed(1)} ${bounds.y.toFixed(1)} ${bounds.w.toFixed(1)} ${bounds.h.toFixed(1)}" width="${Math.ceil(bounds.w)}" height="${Math.ceil(bounds.h)}">`
+    ];
+    if (!transparent) {
+      parts.push(`  <rect x="${bounds.x.toFixed(1)}" y="${bounds.y.toFixed(1)}" width="${bounds.w.toFixed(1)}" height="${bounds.h.toFixed(1)}" fill="${escapeXml(paperColor)}"/>`);
+    }
+    for (const el of elements) {
+      const { fillOps, strokeOps, labelPos } = buildElementGeometry(el, mapById);
+      const sw = el.strokeWidth || 2;
+      const strokeColor = el.stroke || STROKE_PALETTE[0];
+      const dashAttr = el.strokeStyle === 'dashed' ? ` stroke-dasharray="${(sw * 3.4).toFixed(1)} ${(sw * 2.6).toFixed(1)}"` : '';
+      if (fillOps) {
+        parts.push(`  <path d="${opsToSvgPath(fillOps)}" fill="${escapeXml(el.fill)}" stroke="none"/>`);
+      }
+      if (strokeOps.length) {
+        const effW = el.type === 'pen' ? (sw * 1.15).toFixed(1) : sw.toFixed(1);
+        parts.push(`  <path d="${opsToSvgPath(strokeOps)}" fill="none" stroke="${escapeXml(strokeColor)}" stroke-width="${effW}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/>`);
+      }
+      if (el.text && el.text.trim() && labelPos) {
+        const fs = el.fontSize || 18;
+        const lines = wrapLabel(el.text, labelPos.maxW, fs);
+        const lh = fs * 1.3;
+        const totalH = lines.length * lh;
+        if (labelPos.isConnectorLabel && !transparent) {
+          const maxLineW = Math.max(...lines.map(l => measureTextApprox(l, fs))) + 10;
+          parts.push(`  <rect x="${(labelPos.x - maxLineW / 2).toFixed(1)}" y="${(labelPos.y - totalH / 2 - 2).toFixed(1)}" width="${maxLineW.toFixed(1)}" height="${(totalH + 4).toFixed(1)}" fill="${escapeXml(paperColor)}"/>`);
+        }
+        const weight = el.type === 'text' ? 500 : 600;
+        const fill = el.type === 'text' ? strokeColor : '#252c29';
+        const tspans = lines.map((line, idx) => {
+          const ly = labelPos.y - totalH / 2 + lh * (idx + 0.5);
+          return `<tspan x="${labelPos.x.toFixed(1)}" y="${ly.toFixed(1)}">${escapeXml(line)}</tspan>`;
+        }).join('');
+        parts.push(`  <text font-family='${escapeXml(FONT_FAMILY)}' font-size="${fs}" font-weight="${weight}" fill="${escapeXml(fill)}" text-anchor="middle" dominant-baseline="central">${tspans}</text>`);
+      }
+    }
+    parts.push('</svg>');
+    return parts.join('\n');
+  }
+
+  function exportPngBlob(elements, { transparent = true, paperColor = '#f7f5ef', padding = 36, scale = 2 } = {}) {
+    const mapById = new Map(elements.map(e => [e.id, e]));
+    const bounds = computeBoardBounds(elements, mapById, padding);
+    if (!bounds) return Promise.resolve(null);
+    // Cap pixel dimensions safely for iOS Safari canvas memory limits (<= 4096 edge, <= 12MP total).
+    const maxEdge = 4096;
+    const maxArea = 12000000;
+    let effScale = scale;
+    effScale = Math.min(effScale, maxEdge / bounds.w, maxEdge / bounds.h);
+    if (bounds.w * effScale * bounds.h * effScale > maxArea) {
+      effScale = Math.sqrt(maxArea / (bounds.w * bounds.h));
+    }
+    effScale = Math.max(0.5, effScale);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(bounds.w * effScale));
+    canvas.height = Math.max(1, Math.ceil(bounds.h * effScale));
+    const ctx = canvas.getContext('2d');
+    if (!transparent) {
+      ctx.fillStyle = paperColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.scale(effScale, effScale);
+    ctx.translate(-bounds.x, -bounds.y);
+    for (const el of elements) {
+      drawElementCanvas(ctx, el, mapById, transparent ? 'rgba(247,245,239,0)' : paperColor);
+    }
+    return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'));
+  }
+
+  function sanitizeColor(val, fallback) {
+    if (typeof val !== 'string') return fallback;
+    const s = val.trim();
+    if (s === 'transparent' || /^#[0-9a-fA-F]{3,8}$/.test(s)) return s;
+    return fallback;
+  }
+
+  function sanitizeElement(raw) {
+    if (!raw || typeof raw !== 'object' || !VALID_TYPES.has(raw.type)) return null;
+    const num = (v, fb = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-50000, Math.min(50000, v)) : fb);
+    const clean = {
+      id: typeof raw.id === 'string' && raw.id.length <= 64 ? raw.id : 'el_' + Math.random().toString(36).slice(2, 10),
+      type: raw.type,
+      x: num(raw.x, 0),
+      y: num(raw.y, 0),
+      w: num(raw.w, raw.type === 'line' || raw.type === 'arrow' ? 80 : 120),
+      h: num(raw.h, raw.type === 'line' || raw.type === 'arrow' ? 0 : 60),
+      stroke: sanitizeColor(raw.stroke, STROKE_PALETTE[0]),
+      fill: sanitizeColor(raw.fill, 'transparent'),
+      strokeWidth: [2, 3.5, 5.5].includes(Number(raw.strokeWidth)) ? Number(raw.strokeWidth) : 2,
+      strokeStyle: raw.strokeStyle === 'dashed' ? 'dashed' : 'solid',
+      roughness: [0, 1, 2].includes(Number(raw.roughness)) ? Number(raw.roughness) : 1,
+      fontSize: [16, 20, 28].includes(Number(raw.fontSize)) ? Number(raw.fontSize) : 18,
+      text: typeof raw.text === 'string' ? raw.text.slice(0, 600) : '',
+      seed: Number.isFinite(Number(raw.seed)) ? (Number(raw.seed) >>> 0) : hashStr(raw.id)
+    };
+    if (typeof raw.startBinding === 'string' && raw.startBinding.length <= 64) clean.startBinding = raw.startBinding;
+    if (typeof raw.endBinding === 'string' && raw.endBinding.length <= 64) clean.endBinding = raw.endBinding;
+    if (raw.type === 'pen' && Array.isArray(raw.points)) {
+      clean.points = raw.points.slice(0, 2000)
+        .filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+        .map(p => [Math.max(-20000, Math.min(20000, p[0])), Math.max(-20000, Math.min(20000, p[1]))]);
+      if (!clean.points.length) return null;
+    }
+    return clean;
+  }
+
+  function sanitizeBoardPayload(parsed) {
+    if (!parsed || typeof parsed !== 'object') return null;
+    const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.elements) ? parsed.elements : null);
+    if (!rawList) return null;
+    const elements = rawList.slice(0, 800).map(sanitizeElement).filter(Boolean);
+    const idSet = new Set(elements.map(e => e.id));
+    for (const el of elements) {
+      if (el.startBinding && !idSet.has(el.startBinding)) delete el.startBinding;
+      if (el.endBinding && !idSet.has(el.endBinding)) delete el.endBinding;
+    }
+    return {
+      elements,
+      grid: typeof parsed.grid === 'boolean' ? parsed.grid : true,
+      snap: typeof parsed.snap === 'boolean' ? parsed.snap : false,
+      isSample: parsed.isSample === true
+    };
+  }
+
+  return {
+    STROKE_PALETTE,
+    FILL_PALETTE,
+    FONT_FAMILY,
+    hashStr,
+    getShapeBounds,
+    shapeAnchorPoint,
+    resolveArrowEndpoints,
+    findSnapTarget,
+    hitTestElement,
+    computeBoardBounds,
+    drawElementCanvas,
+    exportSvgString,
+    exportPngBlob,
+    sanitizeElement,
+    sanitizeBoardPayload
+  };
+})();
+
+if (typeof module !== 'undefined') module.exports = { Sketch };
+</script>
+<script>
+'use strict';
+
+const el = id => document.getElementById(id);
+const STORAGE_LANG_KEY = 'sketch-whiteboard.language';
+const STORAGE_BOARD_KEY = 'sketch-whiteboard.board.v1';
+const GRID_SIZE = 24;
+const MAX_HISTORY = 60;
+const PAPER_COLOR = '#f7f5ef';
+
+// Global flag read by site.js canApplyUpdate() so updates never discard active work.
+let boardDirty = false;
+
+const languageSelect = el('language');
+const helpDialog = el('helpDialog');
+const exportDialog = el('exportDialog');
+const stylePanel = el('stylePanel');
+const stage = el('stage');
+const canvas = el('board');
+const ctx = canvas.getContext('2d');
+const inlineEditor = el('inlineEditor');
+const toast = el('toast');
+
+let toastTimer = 0;
+function showToast(message, durationMs = 2000) {
+  if (!toast) return;
+  clearTimeout(toastTimer);
+  toast.textContent = String(message ?? '');
+  if (typeof toast.showPopover === 'function') {
+    try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+    try { toast.showPopover(); } catch {}
+  }
+  toast.classList.add('show');
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('show');
+    if (typeof toast.hidePopover === 'function') {
+      try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+    }
+  }, durationMs);
+}
+
+// Language setup (follows webapp-kit priority: ?lang > saved > primary browser > en)
+let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+try { choice ||= matchLanguage(localStorage.getItem('archive:sketch-whiteboard:v001:' + STORAGE_LANG_KEY)); } catch {}
+el('version').textContent = RELEASE + ' · Beta';
+languageSelect.add(new Option('', 'auto'));
+for (const [code, text] of Object.entries(messages)) {
+  languageSelect.add(new Option(text.name, code));
+}
+
+function activeLang() {
+  return choice || detectLanguage(navigator.languages, navigator.language);
+}
+
+function ui() {
+  return getUI(activeLang());
+}
+
+// Core board state
+const state = {
+  elements: [],
+  selectedIds: new Set(),
+  tool: 'select',
+  grid: true,
+  snap: false,
+  isSample: true,
+  view: { x: 0, y: 0, zoom: 1 },
+  style: {
+    stroke: Sketch.STROKE_PALETTE[0],
+    fill: 'transparent',
+    strokeWidth: 2,
+    strokeStyle: 'solid',
+    roughness: 1,
+    fontSize: 20
+  }
+};
+
+let undoStack = [];
+let redoStack = [];
+let saveTimer = 0;
+let rafId = 0;
+let stageW = 1000;
+let stageH = 600;
+let dpr = 1;
+let idCounter = 1;
+
+// Interaction state
+let interaction = null; // { mode, ... }
+let spaceHeld = false;
+let snapHoverTarget = null;
+let editingId = null;
+let lastTapTime = 0;
+let lastTapPos = { x: 0, y: 0 };
+const activePointers = new Map();
+let pinchState = null;
+
+function nextId() {
+  idCounter += 1;
+  return 's' + Date.now().toString(36) + '_' + idCounter.toString(36);
+}
+
+function cloneElements(list = state.elements) {
+  return list.map(item => ({
+    ...item,
+    points: item.points ? item.points.map(p => [p[0], p[1]]) : undefined
+  }));
+}
+
+function snapVal(v) {
+  return state.snap ? Math.round(v / GRID_SIZE) * GRID_SIZE : v;
+}
+
+function screenToWorld(sx, sy) {
+  return {
+    x: (sx - state.view.x) / state.view.zoom,
+    y: (sy - state.view.y) / state.view.zoom
+  };
+}
+
+function worldToScreen(wx, wy) {
+  return {
+    x: wx * state.view.zoom + state.view.x,
+    y: wy * state.view.zoom + state.view.y
+  };
+}
+
+function elementMap() {
+  return new Map(state.elements.map(e => [e.id, e]));
+}
+
+function buildSampleElements(t, vertical = false) {
+  if (vertical) {
+    return [
+      {
+        id: 'sample_idea', type: 'rect', x: 96, y: 20, w: 156, h: 66,
+        stroke: '#252c29', fill: '#f5efe0', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 20, text: t.sampleIdea, seed: 101
+      },
+      {
+        id: 'sample_sketch', type: 'rect', x: 88, y: 132, w: 172, h: 66,
+        stroke: '#2f5646', fill: '#e7f0ea', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 20, text: t.sampleSketch, seed: 202
+      },
+      {
+        id: 'sample_decision', type: 'diamond', x: 98, y: 244, w: 152, h: 106,
+        stroke: '#2d567c', fill: '#e6eff6', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 20, text: t.sampleDecision, seed: 303
+      },
+      {
+        id: 'sample_ship', type: 'ellipse', x: 100, y: 398, w: 148, h: 68,
+        stroke: '#2f5646', fill: '#e7f0ea', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 20, text: t.sampleShip, seed: 404
+      },
+      {
+        id: 'sample_a1', type: 'arrow', x: 174, y: 86, w: 0, h: 46,
+        stroke: '#252c29', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 16, text: '', seed: 501,
+        startBinding: 'sample_idea', endBinding: 'sample_sketch'
+      },
+      {
+        id: 'sample_a2', type: 'arrow', x: 174, y: 198, w: 0, h: 46,
+        stroke: '#252c29', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 16, text: '', seed: 502,
+        startBinding: 'sample_sketch', endBinding: 'sample_decision'
+      },
+      {
+        id: 'sample_a3', type: 'arrow', x: 174, y: 350, w: 0, h: 48,
+        stroke: '#2f5646', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 1, fontSize: 16, text: t.sampleYes, seed: 503,
+        startBinding: 'sample_decision', endBinding: 'sample_ship'
+      },
+      {
+        id: 'sample_loop_line', type: 'line', x: 250, y: 297, w: 46, h: 0,
+        stroke: '#b84a39', fill: 'transparent', strokeWidth: 2, strokeStyle: 'dashed',
+        roughness: 1, fontSize: 16, text: '', seed: 601
+      },
+      {
+        id: 'sample_loop_horiz', type: 'line', x: 296, y: 297, w: 0, h: -132,
+        stroke: '#b84a39', fill: 'transparent', strokeWidth: 2, strokeStyle: 'dashed',
+        roughness: 1, fontSize: 16, text: t.sampleLoop, seed: 602
+      },
+      {
+        id: 'sample_loop_up', type: 'arrow', x: 296, y: 165, w: -36, h: 0,
+        stroke: '#b84a39', fill: 'transparent', strokeWidth: 2, strokeStyle: 'dashed',
+        roughness: 1, fontSize: 16, text: '', seed: 603,
+        endBinding: 'sample_sketch'
+      },
+      {
+        id: 'sample_note', type: 'text', x: 24, y: 492, w: 300, h: 36,
+        stroke: '#5a645f', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+        roughness: 0, fontSize: 16, text: t.sampleNote, seed: 701
+      }
+    ];
+  }
+  return [
+    {
+      id: 'sample_idea', type: 'rect', x: 60, y: 120, w: 144, h: 72,
+      stroke: '#252c29', fill: '#f5efe0', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 20, text: t.sampleIdea, seed: 101
+    },
+    {
+      id: 'sample_sketch', type: 'rect', x: 268, y: 120, w: 164, h: 72,
+      stroke: '#2f5646', fill: '#e7f0ea', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 20, text: t.sampleSketch, seed: 202
+    },
+    {
+      id: 'sample_decision', type: 'diamond', x: 498, y: 98, w: 148, h: 116,
+      stroke: '#2d567c', fill: '#e6eff6', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 20, text: t.sampleDecision, seed: 303
+    },
+    {
+      id: 'sample_ship', type: 'ellipse', x: 716, y: 118, w: 146, h: 76,
+      stroke: '#2f5646', fill: '#e7f0ea', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 20, text: t.sampleShip, seed: 404
+    },
+    {
+      id: 'sample_a1', type: 'arrow', x: 204, y: 156, w: 64, h: 0,
+      stroke: '#252c29', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 16, text: '', seed: 501,
+      startBinding: 'sample_idea', endBinding: 'sample_sketch'
+    },
+    {
+      id: 'sample_a2', type: 'arrow', x: 432, y: 156, w: 66, h: 0,
+      stroke: '#252c29', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 16, text: '', seed: 502,
+      startBinding: 'sample_sketch', endBinding: 'sample_decision'
+    },
+    {
+      id: 'sample_a3', type: 'arrow', x: 646, y: 156, w: 70, h: 0,
+      stroke: '#2f5646', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 1, fontSize: 16, text: t.sampleYes, seed: 503,
+      startBinding: 'sample_decision', endBinding: 'sample_ship'
+    },
+    {
+      id: 'sample_loop_line', type: 'line', x: 572, y: 214, w: 0, h: 66,
+      stroke: '#b84a39', fill: 'transparent', strokeWidth: 2, strokeStyle: 'dashed',
+      roughness: 1, fontSize: 16, text: '', seed: 601
+    },
+    {
+      id: 'sample_loop_horiz', type: 'line', x: 572, y: 280, w: -222, h: 0,
+      stroke: '#b84a39', fill: 'transparent', strokeWidth: 2, strokeStyle: 'dashed',
+      roughness: 1, fontSize: 16, text: t.sampleLoop, seed: 602
+    },
+    {
+      id: 'sample_loop_up', type: 'arrow', x: 350, y: 280, w: 0, h: -88,
+      stroke: '#b84a39', fill: 'transparent', strokeWidth: 2, strokeStyle: 'dashed',
+      roughness: 1, fontSize: 16, text: '', seed: 603,
+      endBinding: 'sample_sketch'
+    },
+    {
+      id: 'sample_note', type: 'text', x: 260, y: 318, w: 400, h: 36,
+      stroke: '#5a645f', fill: 'transparent', strokeWidth: 2, strokeStyle: 'solid',
+      roughness: 0, fontSize: 16, text: t.sampleNote, seed: 701
+    }
+  ];
+}
+
+function updateSampleTextsIfUntouched() {
+  if (!state.isSample) return;
+  const t = ui();
+  const map = {
+    sample_idea: t.sampleIdea,
+    sample_sketch: t.sampleSketch,
+    sample_decision: t.sampleDecision,
+    sample_ship: t.sampleShip,
+    sample_a3: t.sampleYes,
+    sample_loop_horiz: t.sampleLoop,
+    sample_note: t.sampleNote
+  };
+  for (const item of state.elements) {
+    if (Object.hasOwn(map, item.id)) item.text = map[item.id];
+  }
+}
+
+function pushUndoSnapshot(snapshotElements = null) {
+  const snap = snapshotElements || cloneElements();
+  undoStack.push(snap);
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack = [];
+  updateActionButtons();
+}
+
+function markDirtyAndSave(markUserEdit = true) {
+  if (markUserEdit) {
+    state.isSample = false;
+    boardDirty = true;
+  }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persistBoard, 220);
+}
+
+function persistBoard() {
+  try {
+    const payload = JSON.stringify({
+      version: 1,
+      elements: state.elements,
+      grid: state.grid,
+      snap: state.snap,
+      isSample: state.isSample
+    });
+    localStorage.setItem('archive:sketch-whiteboard:v001:' + STORAGE_BOARD_KEY, payload);
+  } catch {
+    showToast(ui().toastSavedFail, 2600);
+  }
+}
+
+function loadBoardFromStorage() {
+  try {
+    const raw = localStorage.getItem('archive:sketch-whiteboard:v001:' + STORAGE_BOARD_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const clean = Sketch.sanitizeBoardPayload(parsed);
+    if (!clean) return false;
+    state.elements = clean.elements;
+    state.grid = clean.grid;
+    state.snap = clean.snap;
+    state.isSample = clean.isSample;
+    boardDirty = !state.isSample && state.elements.length > 0;
+    return true;
+  } catch {
+    // Self-heal silently on corrupt saved state so the app always boots cleanly.
+    try { localStorage.removeItem('archive:sketch-whiteboard:v001:' + STORAGE_BOARD_KEY); } catch {}
+    return false;
+  }
+}
+
+function updateActionButtons() {
+  const hasSel = state.selectedIds.size > 0;
+  el('undoBtn').disabled = undoStack.length === 0;
+  el('redoBtn').disabled = redoStack.length === 0;
+  el('deleteBtn').disabled = !hasSel;
+  el('dupBtn').disabled = !hasSel;
+  el('zoomResetBtn').textContent = Math.round(state.view.zoom * 100) + '%';
+  el('gridBtn').setAttribute('aria-pressed', String(state.grid));
+  el('snapToggle').checked = state.snap;
+  syncStyleControls();
+}
+
+function currentStyleSource() {
+  if (state.selectedIds.size > 0) {
+    const first = state.elements.find(e => state.selectedIds.has(e.id));
+    if (first) return first;
+  }
+  return state.style;
+}
+
+function syncStyleControls() {
+  const activeStyle = currentStyleSource();
+  for (const btn of el('strokeSwatches').querySelectorAll('button')) {
+    btn.classList.toggle('selected', btn.dataset.color === activeStyle.stroke);
+  }
+  for (const btn of el('fillSwatches').querySelectorAll('button')) {
+    btn.classList.toggle('selected', btn.dataset.color === activeStyle.fill);
+  }
+  for (const btn of el('widthRow').querySelectorAll('button')) {
+    btn.classList.toggle('selected', Number(btn.dataset.width) === Number(activeStyle.strokeWidth));
+  }
+  for (const btn of el('dashRow').querySelectorAll('button')) {
+    btn.classList.toggle('selected', btn.dataset.dash === activeStyle.strokeStyle);
+  }
+  for (const btn of el('roughRow').querySelectorAll('button')) {
+    btn.classList.toggle('selected', Number(btn.dataset.rough) === Number(activeStyle.roughness));
+  }
+  for (const btn of el('fontRow').querySelectorAll('button')) {
+    btn.classList.toggle('selected', Number(btn.dataset.font) === Number(activeStyle.fontSize));
+  }
+}
+
+function buildSwatches() {
+  const t = ui();
+  const sWrap = el('strokeSwatches');
+  const fWrap = el('fillSwatches');
+  sWrap.replaceChildren();
+  fWrap.replaceChildren();
+
+  Sketch.STROKE_PALETTE.forEach((color, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'swatch-btn';
+    btn.dataset.color = color;
+    btn.style.background = color;
+    btn.setAttribute('aria-label', t.strokeColors[idx] || color);
+    btn.title = t.strokeColors[idx] || color;
+    btn.onclick = () => applyStyle({ stroke: color });
+    sWrap.append(btn);
+  });
+
+  Sketch.FILL_PALETTE.forEach((color, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'swatch-btn' + (color === 'transparent' ? ' swatch-none' : '');
+    btn.dataset.color = color;
+    if (color !== 'transparent') btn.style.background = color;
+    btn.setAttribute('aria-label', t.fillColors[idx] || color);
+    btn.title = t.fillColors[idx] || color;
+    btn.onclick = () => applyStyle({ fill: color });
+    fWrap.append(btn);
+  });
+  syncStyleControls();
+}
+
+function applyStyle(patch) {
+  Object.assign(state.style, patch);
+  if (state.selectedIds.size > 0) {
+    pushUndoSnapshot();
+    for (const item of state.elements) {
+      if (state.selectedIds.has(item.id)) Object.assign(item, patch);
+    }
+    markDirtyAndSave(true);
+  }
+  syncStyleControls();
+  requestRender();
+}
+
+function setTool(tool) {
+  commitInlineEdit();
+  state.tool = tool;
+  for (const btn of el('toolDock').querySelectorAll('[data-tool]')) {
+    const active = btn.dataset.tool === tool;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+  updateCursor();
+  requestRender();
+}
+
+function updateCursor(override = '') {
+  canvas.className = '';
+  if (override) {
+    canvas.classList.add(override);
+    return;
+  }
+  if (spaceHeld || state.tool === 'pan') canvas.classList.add('cursor-grab');
+  else if (state.tool === 'text') canvas.classList.add('cursor-text');
+  else if (state.tool !== 'select') canvas.classList.add('cursor-crosshair');
+}
+
+// Viewport sizing & DPR (capped at 2 to stay safe on iOS Safari memory)
+function resizeCanvas() {
+  const rect = stage.getBoundingClientRect();
+  stageW = Math.max(100, Math.round(rect.width));
+  stageH = Math.max(100, Math.round(rect.height));
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(stageW * dpr);
+  canvas.height = Math.round(stageH * dpr);
+  requestRender();
+}
+
+function fitToContent() {
+  const mapById = elementMap();
+  const bounds = Sketch.computeBoardBounds(state.elements, mapById, 48);
+  if (!bounds) {
+    state.view.zoom = 1;
+    state.view.x = stageW / 2;
+    state.view.y = stageH / 2;
+    updateActionButtons();
+    requestRender();
+    return;
+  }
+  // Reserve comfortable clearance for floating toolbars on desktop and mobile.
+  const topPad = stageW <= 430 ? 116 : 68;
+  const bottomPad = stageW <= 680 ? 124 : 84;
+  const availW = Math.max(160, stageW - 24);
+  const availH = Math.max(140, stageH - topPad - bottomPad);
+  const zoom = Math.max(0.25, Math.min(1.4, Math.min(availW / bounds.w, availH / bounds.h)));
+  state.view.zoom = zoom;
+  state.view.x = (stageW - bounds.w * zoom) / 2 - bounds.x * zoom;
+  state.view.y = topPad + (availH - bounds.h * zoom) / 2 - bounds.y * zoom;
+  updateActionButtons();
+  requestRender();
+}
+
+function zoomAt(screenX, screenY, factor) {
+  const oldZoom = state.view.zoom;
+  const newZoom = Math.max(0.2, Math.min(4, oldZoom * factor));
+  const wx = (screenX - state.view.x) / oldZoom;
+  const wy = (screenY - state.view.y) / oldZoom;
+  state.view.zoom = newZoom;
+  state.view.x = screenX - wx * newZoom;
+  state.view.y = screenY - wy * newZoom;
+  updateActionButtons();
+  positionInlineEditor();
+  requestRender();
+}
+
+// Rendering loop
+function requestRender() {
+  if (rafId) return;
+  rafId = requestAnimationFrame(() => {
+    rafId = 0;
+    render();
+  });
+}
+
+function drawDotGrid() {
+  if (!state.grid) return;
+  let step = GRID_SIZE * state.view.zoom;
+  if (step < 1) return;
+  while (step < 16) step *= 2;
+  const offsetX = ((state.view.x % step) + step) % step;
+  const offsetY = ((state.view.y % step) + step) % step;
+  const dotR = Math.max(1.05, Math.min(1.6, state.view.zoom * 1.15));
+  ctx.fillStyle = '#cfcbc0';
+  for (let x = offsetX; x < stageW; x += step) {
+    for (let y = offsetY; y < stageH; y += step) {
+      ctx.beginPath();
+      ctx.arc(x, y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function getResizeHandles(item, mapById) {
+  const pad = 6;
+  if (item.type === 'line' || item.type === 'arrow') {
+    const pts = Sketch.resolveArrowEndpoints(item, mapById);
+    return [
+      { id: 'start', x: pts.x1, y: pts.y1, cursor: 'cursor-move' },
+      { id: 'end', x: pts.x2, y: pts.y2, cursor: 'cursor-move' }
+    ];
+  }
+  if (item.type === 'pen' || item.type === 'text') return [];
+  const b = Sketch.getShapeBounds(item);
+  return [
+    { id: 'nw', x: b.x - pad, y: b.y - pad, cursor: 'cursor-nwse' },
+    { id: 'ne', x: b.x + b.w + pad, y: b.y - pad, cursor: 'cursor-nesw' },
+    { id: 'sw', x: b.x - pad, y: b.y + b.h + pad, cursor: 'cursor-nesw' },
+    { id: 'se', x: b.x + b.w + pad, y: b.y + b.h + pad, cursor: 'cursor-nwse' }
+  ];
+}
+
+function hitHandle(wx, wy, mapById) {
+  if (state.selectedIds.size !== 1) return null;
+  const onlyId = [...state.selectedIds][0];
+  const item = mapById.get(onlyId);
+  if (!item) return null;
+  const hitR = 14 / state.view.zoom;
+  for (const h of getResizeHandles(item, mapById)) {
+    if (Math.hypot(wx - h.x, wy - h.y) <= hitR) {
+      return { item, handle: h };
+    }
+  }
+  return null;
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = PAPER_COLOR;
+  ctx.fillRect(0, 0, stageW, stageH);
+  drawDotGrid();
+
+  const mapById = elementMap();
+  ctx.save();
+  ctx.translate(state.view.x, state.view.y);
+  ctx.scale(state.view.zoom, state.view.zoom);
+
+  for (const item of state.elements) {
+    if (item.id === editingId) {
+      // Draw box shell while textarea handles text editing
+      const ghost = { ...item, text: '' };
+      Sketch.drawElementCanvas(ctx, ghost, mapById, PAPER_COLOR);
+    } else {
+      Sketch.drawElementCanvas(ctx, item, mapById, PAPER_COLOR);
+    }
+  }
+
+  // Snap ring feedback while dragging/creating connectors
+  if (snapHoverTarget) {
+    const b = Sketch.getShapeBounds(snapHoverTarget);
+    ctx.save();
+    ctx.strokeStyle = '#2f5646';
+    ctx.lineWidth = 2.5 / state.view.zoom;
+    ctx.setLineDash([6 / state.view.zoom, 4 / state.view.zoom]);
+    ctx.strokeRect(b.x - 7, b.y - 7, b.w + 14, b.h + 14);
+    ctx.restore();
+  }
+
+  // Selection outlines & handles
+  const invZ = 1 / state.view.zoom;
+  for (const id of state.selectedIds) {
+    const item = mapById.get(id);
+    if (!item) continue;
+    ctx.save();
+    ctx.strokeStyle = '#2f5646';
+    ctx.lineWidth = 1.6 * invZ;
+    ctx.setLineDash([5 * invZ, 4 * invZ]);
+    if (item.type === 'line' || item.type === 'arrow') {
+      const pts = Sketch.resolveArrowEndpoints(item, mapById);
+      ctx.beginPath();
+      ctx.moveTo(pts.x1, pts.y1);
+      ctx.lineTo(pts.x2, pts.y2);
+      ctx.stroke();
+    } else {
+      const b = Sketch.getShapeBounds(item);
+      ctx.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
+    }
+    ctx.restore();
+  }
+
+  if (state.selectedIds.size === 1) {
+    const only = mapById.get([...state.selectedIds][0]);
+    if (only) {
+      const hs = getResizeHandles(only, mapById);
+      const r = 5.5 * invZ;
+      for (const h of hs) {
+        ctx.save();
+        ctx.fillStyle = '#fffef9';
+        ctx.strokeStyle = '#2f5646';
+        ctx.lineWidth = 2 * invZ;
+        ctx.beginPath();
+        if (only.type === 'line' || only.type === 'arrow') {
+          ctx.arc(h.x, h.y, r * 1.15, 0, Math.PI * 2);
+        } else {
+          ctx.rect(h.x - r, h.y - r, r * 2, r * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Marquee box selection overlay
+  if (interaction?.mode === 'marquee') {
+    const x = Math.min(interaction.startX, interaction.currX);
+    const y = Math.min(interaction.startY, interaction.currY);
+    const w = Math.abs(interaction.currX - interaction.startX);
+    const h = Math.abs(interaction.currY - interaction.startY);
+    ctx.save();
+    ctx.fillStyle = 'rgba(47, 86, 70, 0.1)';
+    ctx.strokeStyle = '#2f5646';
+    ctx.lineWidth = 1.2 * invZ;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+// Inline text editor
+function openInlineEditor(item) {
+  editingId = item.id;
+  inlineEditor.value = item.text || '';
+  inlineEditor.hidden = false;
+  positionInlineEditor();
+  requestRender();
+  setTimeout(() => {
+    inlineEditor.focus();
+    inlineEditor.select();
+  }, 0);
+}
+
+function positionInlineEditor() {
+  if (!editingId) return;
+  const mapById = elementMap();
+  const item = mapById.get(editingId);
+  if (!item) { closeInlineEditor(); return; }
+  let cx, cy, boxW, boxH;
+  if (item.type === 'line' || item.type === 'arrow') {
+    const pts = Sketch.resolveArrowEndpoints(item, mapById);
+    cx = (pts.x1 + pts.x2) / 2;
+    cy = (pts.y1 + pts.y2) / 2 - 12;
+    boxW = 140;
+    boxH = 38;
+  } else {
+    const b = Sketch.getShapeBounds(item);
+    cx = b.x + b.w / 2;
+    cy = b.y + b.h / 2;
+    boxW = Math.max(110, b.w - 12);
+    boxH = Math.max(42, b.h - 12);
+  }
+  const sc = worldToScreen(cx, cy);
+  const w = Math.max(96, boxW * state.view.zoom);
+  const h = Math.max(38, boxH * state.view.zoom);
+  inlineEditor.style.fontSize = Math.max(14, (item.fontSize || 18) * state.view.zoom) + 'px';
+  inlineEditor.style.width = Math.min(stageW - 24, w) + 'px';
+  inlineEditor.style.height = Math.min(stageH - 80, h) + 'px';
+  inlineEditor.style.left = Math.max(8, Math.min(stageW - w - 8, sc.x - w / 2)) + 'px';
+  inlineEditor.style.top = Math.max(8, Math.min(stageH - h - 8, sc.y - h / 2)) + 'px';
+}
+
+function closeInlineEditor() {
+  editingId = null;
+  inlineEditor.hidden = true;
+  inlineEditor.value = '';
+}
+
+function commitInlineEdit() {
+  if (!editingId) return;
+  const item = state.elements.find(e => e.id === editingId);
+  const nextText = inlineEditor.value.replace(/\r\n/g, '\n');
+  const prevText = item?.text || '';
+  closeInlineEditor();
+  if (!item) return;
+  if (item.type === 'text' && !nextText.trim()) {
+    pushUndoSnapshot();
+    state.elements = state.elements.filter(e => e.id !== item.id);
+    state.selectedIds.delete(item.id);
+    markDirtyAndSave(true);
+    updateActionButtons();
+    requestRender();
+    return;
+  }
+  if (nextText !== prevText) {
+    pushUndoSnapshot();
+    item.text = nextText;
+    markDirtyAndSave(true);
+  }
+  requestRender();
+}
+
+inlineEditor.addEventListener('blur', commitInlineEdit);
+inlineEditor.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    const item = state.elements.find(x => x.id === editingId);
+    const shouldDrop = item?.type === 'text' && !item.text;
+    closeInlineEditor();
+    if (shouldDrop) {
+      state.elements = state.elements.filter(x => x.id !== item.id);
+      state.selectedIds.delete(item.id);
+      updateActionButtons();
+    }
+    requestRender();
+  } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !inlineEditor.value.includes('\n')))) {
+    // Ctrl/Cmd+Enter always commits; single-line Enter commits quickly; Shift+Enter inserts newline.
+    e.preventDefault();
+    commitInlineEdit();
+  }
+});
+
+// Pointer & touch handling
+function localCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function topElementAt(wx, wy, mapById) {
+  const pad = 10 / state.view.zoom;
+  for (let i = state.elements.length - 1; i >= 0; i--) {
+    if (Sketch.hitTestElement(state.elements[i], wx, wy, mapById, pad)) {
+      return state.elements[i];
+    }
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button === 2) return;
+  commitInlineEdit();
+  stylePanel.hidden = true;
+  el('styleBtn').setAttribute('aria-expanded', 'false');
+  canvas.focus({ preventScroll: true });
+
+  const pt = localCoords(e);
+  activePointers.set(e.pointerId, pt);
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+
+  // Two-finger pinch zoom & pan on touch screens
+  if (activePointers.size === 2) {
+    const [p1, p2] = [...activePointers.values()];
+    pinchState = {
+      dist: Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+      midX: (p1.x + p2.x) / 2,
+      midY: (p1.y + p2.y) / 2,
+      startZoom: state.view.zoom,
+      startViewX: state.view.x,
+      startViewY: state.view.y
+    };
+    interaction = null;
+    snapHoverTarget = null;
+    return;
+  }
+
+  const world = screenToWorld(pt.x, pt.y);
+  const mapById = elementMap();
+
+  // Middle click, Space hold, or Pan tool
+  if (e.button === 1 || spaceHeld || state.tool === 'pan') {
+    interaction = {
+      mode: 'pan',
+      startSX: pt.x, startSY: pt.y,
+      origX: state.view.x, origY: state.view.y
+    };
+    updateCursor('cursor-grabbing');
+    return;
+  }
+
+  // Double-tap touch detection for editing labels
+  const now = Date.now();
+  const isDoubleTap = e.pointerType === 'touch' && now - lastTapTime < 330 &&
+    Math.hypot(pt.x - lastTapPos.x, pt.y - lastTapPos.y) < 28;
+  lastTapTime = now;
+  lastTapPos = pt;
+
+  if (state.tool === 'select') {
+    if (isDoubleTap) {
+      const hit = topElementAt(world.x, world.y, mapById);
+      if (hit && hit.type !== 'pen') {
+        state.selectedIds = new Set([hit.id]);
+        updateActionButtons();
+        openInlineEditor(hit);
+        return;
+      }
+    }
+    const handleHit = hitHandle(world.x, world.y, mapById);
+    if (handleHit) {
+      interaction = {
+        mode: 'resize',
+        itemId: handleHit.item.id,
+        handleId: handleHit.handle.id,
+        origItem: cloneElements([handleHit.item])[0],
+        before: cloneElements(),
+        moved: false
+      };
+      updateCursor(handleHit.handle.cursor);
+      return;
+    }
+
+    const hit = topElementAt(world.x, world.y, mapById);
+    if (hit) {
+      if (e.shiftKey) {
+        if (state.selectedIds.has(hit.id)) state.selectedIds.delete(hit.id);
+        else state.selectedIds.add(hit.id);
+      } else if (!state.selectedIds.has(hit.id)) {
+        state.selectedIds = new Set([hit.id]);
+      }
+      updateActionButtons();
+      interaction = {
+        mode: 'move',
+        startWX: world.x, startWY: world.y,
+        origPositions: new Map([...state.selectedIds].map(id => {
+          const item = mapById.get(id);
+          return [id, { x: item.x, y: item.y, w: item.w, h: item.h, startBinding: item.startBinding, endBinding: item.endBinding }];
+        })),
+        before: cloneElements(),
+        moved: false
+      };
+      updateCursor('cursor-move');
+      requestRender();
+    } else {
+      if (!e.shiftKey) state.selectedIds.clear();
+      updateActionButtons();
+      interaction = {
+        mode: 'marquee',
+        startX: world.x, startY: world.y,
+        currX: world.x, currY: world.y
+      };
+      requestRender();
+    }
+    return;
+  }
+
+  if (state.tool === 'text') {
+    const item = {
+      id: nextId(),
+      type: 'text',
+      x: snapVal(world.x - 50),
+      y: snapVal(world.y - 16),
+      w: 140,
+      h: 36,
+      stroke: state.style.stroke,
+      fill: 'transparent',
+      strokeWidth: state.style.strokeWidth,
+      strokeStyle: 'solid',
+      roughness: 0,
+      fontSize: state.style.fontSize,
+      text: '',
+      seed: Sketch.hashStr(Date.now() + '_' + idCounter)
+    };
+    pushUndoSnapshot();
+    state.elements.push(item);
+    state.selectedIds = new Set([item.id]);
+    markDirtyAndSave(true);
+    updateActionButtons();
+    setTool('select');
+    openInlineEditor(item);
+    return;
+  }
+
+  if (state.tool === 'pen') {
+    const item = {
+      id: nextId(),
+      type: 'pen',
+      x: world.x,
+      y: world.y,
+      w: 2,
+      h: 2,
+      points: [[0, 0]],
+      stroke: state.style.stroke,
+      fill: 'transparent',
+      strokeWidth: state.style.strokeWidth,
+      strokeStyle: state.style.strokeStyle,
+      roughness: state.style.roughness,
+      fontSize: state.style.fontSize,
+      text: '',
+      seed: Sketch.hashStr(Date.now() + '_' + idCounter)
+    };
+    interaction = {
+      mode: 'draw-pen',
+      item,
+      before: cloneElements()
+    };
+    state.elements.push(item);
+    state.selectedIds = new Set([item.id]);
+    requestRender();
+    return;
+  }
+
+  // Shapes, line, arrow
+  const sx = snapVal(world.x);
+  const sy = snapVal(world.y);
+  const startBind = (state.tool === 'arrow') ? Sketch.findSnapTarget(state.elements, world.x, world.y, null, 28) : null;
+  const item = {
+    id: nextId(),
+    type: state.tool,
+    x: sx,
+    y: sy,
+    w: 2,
+    h: 2,
+    stroke: state.style.stroke,
+    fill: ['rect', 'diamond', 'ellipse'].includes(state.tool) ? state.style.fill : 'transparent',
+    strokeWidth: state.style.strokeWidth,
+    strokeStyle: state.style.strokeStyle,
+    roughness: state.style.roughness,
+    fontSize: state.style.fontSize,
+    text: '',
+    seed: Sketch.hashStr(Date.now() + '_' + idCounter)
+  };
+  if (startBind) item.startBinding = startBind.id;
+
+  interaction = {
+    mode: 'draw-shape',
+    item,
+    startX: sx,
+    startY: sy,
+    before: cloneElements()
+  };
+  state.elements.push(item);
+  state.selectedIds = new Set([item.id]);
+  requestRender();
+});
+
+canvas.addEventListener('pointermove', e => {
+  const pt = localCoords(e);
+  if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, pt);
+
+  if (pinchState && activePointers.size === 2) {
+    const [p1, p2] = [...activePointers.values()];
+    const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    const newZoom = Math.max(0.2, Math.min(4, pinchState.startZoom * (dist / pinchState.dist)));
+    const wx = (pinchState.midX - pinchState.startViewX) / pinchState.startZoom;
+    const wy = (pinchState.midY - pinchState.startViewY) / pinchState.startZoom;
+    state.view.zoom = newZoom;
+    state.view.x = midX - wx * newZoom;
+    state.view.y = midY - wy * newZoom;
+    updateActionButtons();
+    requestRender();
+    return;
+  }
+
+  const world = screenToWorld(pt.x, pt.y);
+
+  if (!interaction) {
+    if (state.tool === 'arrow') {
+      const target = Sketch.findSnapTarget(state.elements, world.x, world.y, null, 28);
+      if (target !== snapHoverTarget) {
+        snapHoverTarget = target;
+        requestRender();
+      }
+    } else if (snapHoverTarget) {
+      snapHoverTarget = null;
+      requestRender();
+    }
+    if (state.tool === 'select' && !spaceHeld) {
+      const mapById = elementMap();
+      const hh = hitHandle(world.x, world.y, mapById);
+      if (hh) updateCursor(hh.handle.cursor);
+      else if (topElementAt(world.x, world.y, mapById)) updateCursor('cursor-move');
+      else updateCursor();
+    }
+    return;
+  }
+
+  if (interaction.mode === 'pan') {
+    state.view.x = interaction.origX + (pt.x - interaction.startSX);
+    state.view.y = interaction.origY + (pt.y - interaction.startSY);
+    requestRender();
+    return;
+  }
+
+  if (interaction.mode === 'move') {
+    const dx = world.x - interaction.startWX;
+    const dy = world.y - interaction.startWY;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) interaction.moved = true;
+    for (const [id, orig] of interaction.origPositions.entries()) {
+      const item = state.elements.find(el => el.id === id);
+      if (!item) continue;
+      item.x = snapVal(orig.x + dx);
+      item.y = snapVal(orig.y + dy);
+      if (item.type === 'line' || item.type === 'arrow') {
+        if (!interaction.origPositions.has(item.startBinding)) delete item.startBinding;
+        if (!interaction.origPositions.has(item.endBinding)) delete item.endBinding;
+      }
+    }
+    requestRender();
+    return;
+  }
+
+  if (interaction.mode === 'resize') {
+    const item = state.elements.find(x => x.id === interaction.itemId);
+    if (!item) return;
+    interaction.moved = true;
+    const orig = interaction.origItem;
+    const wx = snapVal(world.x);
+    const wy = snapVal(world.y);
+    if (item.type === 'line' || item.type === 'arrow') {
+      const origX2 = orig.x + orig.w;
+      const origY2 = orig.y + orig.h;
+      const snapTarget = item.type === 'arrow' ? Sketch.findSnapTarget(state.elements, world.x, world.y, item.id, 28) : null;
+      snapHoverTarget = snapTarget;
+      if (interaction.handleId === 'start') {
+        item.x = wx; item.y = wy;
+        item.w = origX2 - wx; item.h = origY2 - wy;
+        if (snapTarget) item.startBinding = snapTarget.id;
+        else delete item.startBinding;
+      } else {
+        item.w = wx - item.x; item.h = wy - item.y;
+        if (snapTarget) item.endBinding = snapTarget.id;
+        else delete item.endBinding;
+      }
+    } else {
+      const ox = orig.w >= 0 ? orig.x : orig.x + orig.w;
+      const oy = orig.h >= 0 ? orig.y : orig.y + orig.h;
+      const ox2 = ox + Math.abs(orig.w);
+      const oy2 = oy + Math.abs(orig.h);
+      let nx1 = ox, ny1 = oy, nx2 = ox2, ny2 = oy2;
+      if (interaction.handleId.includes('w')) nx1 = wx;
+      if (interaction.handleId.includes('e')) nx2 = wx;
+      if (interaction.handleId.includes('n')) ny1 = wy;
+      if (interaction.handleId.includes('s')) ny2 = wy;
+      const minSize = 24;
+      if (nx2 - nx1 < minSize) {
+        if (interaction.handleId.includes('w')) nx1 = nx2 - minSize;
+        else nx2 = nx1 + minSize;
+      }
+      if (ny2 - ny1 < minSize) {
+        if (interaction.handleId.includes('n')) ny1 = ny2 - minSize;
+        else ny2 = ny1 + minSize;
+      }
+      item.x = nx1; item.y = ny1;
+      item.w = nx2 - nx1; item.h = ny2 - ny1;
+    }
+    requestRender();
+    return;
+  }
+
+  if (interaction.mode === 'marquee') {
+    interaction.currX = world.x;
+    interaction.currY = world.y;
+    const minX = Math.min(interaction.startX, interaction.currX);
+    const minY = Math.min(interaction.startY, interaction.currY);
+    const maxX = Math.max(interaction.startX, interaction.currX);
+    const maxY = Math.max(interaction.startY, interaction.currY);
+    const nextSel = new Set();
+    for (const item of state.elements) {
+      const b = Sketch.getShapeBounds(item);
+      if (b.x + b.w >= minX && b.x <= maxX && b.y + b.h >= minY && b.y <= maxY) {
+        nextSel.add(item.id);
+      }
+    }
+    state.selectedIds = nextSel;
+    requestRender();
+    return;
+  }
+
+  if (interaction.mode === 'draw-pen') {
+    const dx = world.x - interaction.item.x;
+    const dy = world.y - interaction.item.y;
+    const last = interaction.item.points[interaction.item.points.length - 1];
+    if (Math.hypot(dx - last[0], dy - last[1]) >= 2.2) {
+      interaction.item.points.push([dx, dy]);
+      requestRender();
+    }
+    return;
+  }
+
+  if (interaction.mode === 'draw-shape') {
+    const wx = snapVal(world.x);
+    const wy = snapVal(world.y);
+    interaction.item.w = wx - interaction.startX;
+    interaction.item.h = wy - interaction.startY;
+    if (interaction.item.type === 'arrow') {
+      const target = Sketch.findSnapTarget(state.elements, world.x, world.y, interaction.item.id, 28);
+      snapHoverTarget = target;
+      if (target && target.id !== interaction.item.startBinding) {
+        interaction.item.endBinding = target.id;
+      } else {
+        delete interaction.item.endBinding;
+      }
+    }
+    requestRender();
+  }
+});
+
+function endPointer(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) pinchState = null;
+  if (!interaction) return;
+  const act = interaction;
+  interaction = null;
+  snapHoverTarget = null;
+  updateCursor();
+
+  if (act.mode === 'move' || act.mode === 'resize') {
+    if (act.moved) {
+      pushUndoSnapshot(act.before);
+      markDirtyAndSave(true);
+    }
+  } else if (act.mode === 'draw-pen') {
+    pushUndoSnapshot(act.before);
+    markDirtyAndSave(true);
+  } else if (act.mode === 'draw-shape') {
+    const dist = Math.hypot(act.item.w, act.item.h);
+    if (dist < 10) {
+      // Single click creates a clean default-sized shape/arrow rather than vanishing.
+      if (act.item.type === 'line' || act.item.type === 'arrow') {
+        act.item.w = 120;
+        act.item.h = 0;
+      } else {
+        act.item.w = 140;
+        act.item.h = act.item.type === 'diamond' ? 104 : 74;
+        act.item.x -= 70;
+        act.item.y -= act.item.h / 2;
+      }
+    } else if (act.item.type !== 'line' && act.item.type !== 'arrow') {
+      if (act.item.w < 0) { act.item.x += act.item.w; act.item.w = -act.item.w; }
+      if (act.item.h < 0) { act.item.y += act.item.h; act.item.h = -act.item.h; }
+    }
+    pushUndoSnapshot(act.before);
+    markDirtyAndSave(true);
+    // Keep Pen active for sketching; switch shapes cleanly to Select for instant move/label!
+    setTool('select');
+  }
+
+  updateActionButtons();
+  requestRender();
+}
+
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+
+canvas.addEventListener('dblclick', e => {
+  if (state.tool !== 'select' && state.tool !== 'text') return;
+  const pt = localCoords(e);
+  const world = screenToWorld(pt.x, pt.y);
+  const hit = topElementAt(world.x, world.y, elementMap());
+  if (hit && hit.type !== 'pen') {
+    state.selectedIds = new Set([hit.id]);
+    updateActionButtons();
+    openInlineEditor(hit);
+  } else if (!hit) {
+    const item = {
+      id: nextId(), type: 'text',
+      x: snapVal(world.x - 50), y: snapVal(world.y - 16), w: 140, h: 36,
+      stroke: state.style.stroke, fill: 'transparent',
+      strokeWidth: state.style.strokeWidth, strokeStyle: 'solid',
+      roughness: 0, fontSize: state.style.fontSize, text: '',
+      seed: Sketch.hashStr(Date.now() + '_' + idCounter)
+    };
+    pushUndoSnapshot();
+    state.elements.push(item);
+    state.selectedIds = new Set([item.id]);
+    markDirtyAndSave(true);
+    updateActionButtons();
+    openInlineEditor(item);
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const pt = localCoords(e);
+  if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+    const factor = Math.exp(-e.deltaY * 0.0014);
+    zoomAt(pt.x, pt.y, factor);
+  } else {
+    state.view.x -= e.deltaX;
+    state.view.y -= e.deltaY;
+    positionInlineEditor();
+    requestRender();
+  }
+}, { passive: false });
+
+// Undo / Redo / Delete / Duplicate / Layer order
+function doUndo() {
+  commitInlineEdit();
+  if (!undoStack.length) return;
+  redoStack.push(cloneElements());
+  state.elements = undoStack.pop();
+  const ids = new Set(state.elements.map(e => e.id));
+  state.selectedIds = new Set([...state.selectedIds].filter(id => ids.has(id)));
+  markDirtyAndSave(true);
+  updateActionButtons();
+  requestRender();
+}
+
+function doRedo() {
+  commitInlineEdit();
+  if (!redoStack.length) return;
+  undoStack.push(cloneElements());
+  state.elements = redoStack.pop();
+  const ids = new Set(state.elements.map(e => e.id));
+  state.selectedIds = new Set([...state.selectedIds].filter(id => ids.has(id)));
+  markDirtyAndSave(true);
+  updateActionButtons();
+  requestRender();
+}
+
+function deleteSelected() {
+  if (!state.selectedIds.size) return;
+  pushUndoSnapshot();
+  const removed = state.selectedIds;
+  state.elements = state.elements.filter(e => !removed.has(e.id));
+  for (const item of state.elements) {
+    if (item.startBinding && removed.has(item.startBinding)) delete item.startBinding;
+    if (item.endBinding && removed.has(item.endBinding)) delete item.endBinding;
+  }
+  state.selectedIds.clear();
+  markDirtyAndSave(true);
+  updateActionButtons();
+  requestRender();
+}
+
+function duplicateSelected() {
+  if (!state.selectedIds.size) return;
+  pushUndoSnapshot();
+  const remap = new Map();
+  const copies = [];
+  for (const item of state.elements) {
+    if (!state.selectedIds.has(item.id)) continue;
+    const newId = nextId();
+    remap.set(item.id, newId);
+    copies.push({
+      ...item,
+      id: newId,
+      x: item.x + 28,
+      y: item.y + 28,
+      points: item.points ? item.points.map(p => [p[0], p[1]]) : undefined,
+      seed: Sketch.hashStr(newId)
+    });
+  }
+  for (const copy of copies) {
+    if (copy.startBinding) {
+      if (remap.has(copy.startBinding)) copy.startBinding = remap.get(copy.startBinding);
+      else delete copy.startBinding;
+    }
+    if (copy.endBinding) {
+      if (remap.has(copy.endBinding)) copy.endBinding = remap.get(copy.endBinding);
+      else delete copy.endBinding;
+    }
+  }
+  state.elements.push(...copies);
+  state.selectedIds = new Set(copies.map(c => c.id));
+  markDirtyAndSave(true);
+  updateActionButtons();
+  showToast(ui().toastDuplicated);
+  requestRender();
+}
+
+// Toolbar wiring
+el('undoBtn').onclick = doUndo;
+el('redoBtn').onclick = doRedo;
+el('deleteBtn').onclick = deleteSelected;
+el('dupBtn').onclick = duplicateSelected;
+el('zoomInBtn').onclick = () => zoomAt(stageW / 2, stageH / 2, 1.22);
+el('zoomOutBtn').onclick = () => zoomAt(stageW / 2, stageH / 2, 1 / 1.22);
+el('zoomResetBtn').onclick = fitToContent;
+
+el('styleBtn').onclick = () => {
+  const open = stylePanel.hidden;
+  stylePanel.hidden = !open;
+  el('styleBtn').setAttribute('aria-expanded', String(open));
+  if (open) syncStyleControls();
+};
+
+for (const btn of el('widthRow').querySelectorAll('button')) {
+  btn.onclick = () => applyStyle({ strokeWidth: Number(btn.dataset.width) });
+}
+for (const btn of el('dashRow').querySelectorAll('button')) {
+  btn.onclick = () => applyStyle({ strokeStyle: btn.dataset.dash });
+}
+for (const btn of el('roughRow').querySelectorAll('button')) {
+  btn.onclick = () => applyStyle({ roughness: Number(btn.dataset.rough) });
+}
+for (const btn of el('fontRow').querySelectorAll('button')) {
+  btn.onclick = () => applyStyle({ fontSize: Number(btn.dataset.font) });
+}
+
+el('sendBackBtn').onclick = () => {
+  if (!state.selectedIds.size) return;
+  pushUndoSnapshot();
+  const sel = state.elements.filter(e => state.selectedIds.has(e.id));
+  const rest = state.elements.filter(e => !state.selectedIds.has(e.id));
+  state.elements = [...sel, ...rest];
+  markDirtyAndSave(true);
+  requestRender();
+};
+
+el('bringFrontBtn').onclick = () => {
+  if (!state.selectedIds.size) return;
+  pushUndoSnapshot();
+  const sel = state.elements.filter(e => state.selectedIds.has(e.id));
+  const rest = state.elements.filter(e => !state.selectedIds.has(e.id));
+  state.elements = [...rest, ...sel];
+  markDirtyAndSave(true);
+  requestRender();
+};
+
+for (const btn of el('toolDock').querySelectorAll('[data-tool]')) {
+  btn.onclick = () => setTool(btn.dataset.tool);
+}
+
+el('gridBtn').onclick = () => {
+  state.grid = !state.grid;
+  updateActionButtons();
+  markDirtyAndSave(false);
+  showToast(state.grid ? ui().toastGridOn : ui().toastGridOff, 1400);
+  requestRender();
+};
+
+el('snapToggle').onchange = () => {
+  state.snap = el('snapToggle').checked;
+  markDirtyAndSave(false);
+  showToast(state.snap ? ui().toastSnapOn : ui().toastSnapOff, 1400);
+};
+
+// Dialogs
+el('help').onclick = () => {
+  stylePanel.hidden = true;
+  el('styleBtn').setAttribute('aria-expanded', 'false');
+  helpDialog.showModal();
+};
+
+el('exportBtn').onclick = () => {
+  commitInlineEdit();
+  stylePanel.hidden = true;
+  el('styleBtn').setAttribute('aria-expanded', 'false');
+  exportDialog.showModal();
+};
+
+// Helper for safe downloads
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.setAttribute('href', url);
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function dateStamp() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+el('exportPngBtn').onclick = async () => {
+  const transparent = el('exportTransparent').checked;
+  const blob = await Sketch.exportPngBlob(state.elements, { transparent, paperColor: PAPER_COLOR, padding: 36, scale: 2 });
+  if (!blob) { showToast(ui().toastNothingExport); return; }
+  triggerDownload(blob, `sketch-board-${dateStamp()}.png`);
+  showToast(ui().toastPng);
+  exportDialog.close();
+};
+
+el('exportSvgBtn').onclick = () => {
+  const transparent = el('exportTransparent').checked;
+  const svg = Sketch.exportSvgString(state.elements, { transparent, paperColor: PAPER_COLOR, padding: 36 });
+  if (!svg) { showToast(ui().toastNothingExport); return; }
+  triggerDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `sketch-board-${dateStamp()}.svg`);
+  showToast(ui().toastSvg);
+  exportDialog.close();
+};
+
+el('copySvgBtn').onclick = async () => {
+  const transparent = el('exportTransparent').checked;
+  const svg = Sketch.exportSvgString(state.elements, { transparent, paperColor: PAPER_COLOR, padding: 36 });
+  if (!svg) { showToast(ui().toastNothingExport); return; }
+  try {
+    await navigator.clipboard.writeText(svg);
+    showToast(ui().toastSvgCopied);
+    exportDialog.close();
+  } catch {
+    showToast(ui().toastCopyFail);
+  }
+};
+
+el('saveJsonBtn').onclick = () => {
+  const payload = JSON.stringify({
+    app: 'sketch-whiteboard',
+    version: 1,
+    release: RELEASE,
+    exportedAt: new Date().toISOString(),
+    grid: state.grid,
+    snap: state.snap,
+    elements: state.elements
+  }, null, 2);
+  triggerDownload(new Blob([payload], { type: 'application/json;charset=utf-8' }), `sketch-board-${dateStamp()}.json`);
+  showToast(ui().toastJsonSaved);
+};
+
+el('loadJsonBtn').onclick = () => {
+  el('loadJsonInput').value = '';
+  el('loadJsonInput').click();
+};
+
+el('loadJsonInput').onchange = async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const clean = Sketch.sanitizeBoardPayload(parsed);
+    if (!clean) throw Error('Invalid board');
+    pushUndoSnapshot();
+    state.elements = clean.elements;
+    state.grid = clean.grid;
+    state.snap = clean.snap;
+    state.isSample = false;
+    state.selectedIds.clear();
+    boardDirty = state.elements.length > 0;
+    persistBoard();
+    updateActionButtons();
+    fitToContent();
+    showToast(ui().toastJsonLoaded);
+    exportDialog.close();
+  } catch {
+    showToast(ui().toastJsonInvalid, 2600);
+  }
+};
+
+el('loadSampleBtn').onclick = () => {
+  pushUndoSnapshot();
+  state.elements = buildSampleElements(ui(), stageW < 560);
+  state.isSample = true;
+  state.selectedIds.clear();
+  boardDirty = false;
+  persistBoard();
+  updateActionButtons();
+  fitToContent();
+  showToast(ui().toastSampleLoaded);
+  exportDialog.close();
+};
+
+el('clearBoardBtn').onclick = () => {
+  if (!state.elements.length) { exportDialog.close(); return; }
+  pushUndoSnapshot();
+  state.elements = [];
+  state.selectedIds.clear();
+  markDirtyAndSave(true);
+  updateActionButtons();
+  requestRender();
+  showToast(ui().toastCleared, 2600);
+  exportDialog.close();
+};
+
+// Keyboard shortcuts
+const toolShortcuts = {
+  v: 'select', '1': 'select',
+  h: 'pan', '2': 'pan',
+  p: 'pen', '3': 'pen',
+  r: 'rect', '4': 'rect',
+  d: 'diamond', '5': 'diamond',
+  o: 'ellipse', '6': 'ellipse',
+  a: 'arrow', '7': 'arrow',
+  l: 'line', '8': 'line',
+  t: 'text', '9': 'text'
+};
+
+document.addEventListener('keydown', e => {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || helpDialog.open || exportDialog.open) return;
+
+  if (e.code === 'Space' && !spaceHeld) {
+    spaceHeld = true;
+    updateCursor('cursor-grab');
+    return;
+  }
+
+  const key = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (key === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
+    if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); doRedo(); return; }
+    if (key === 'd') { e.preventDefault(); duplicateSelected(); return; }
+    if (key === 'a') {
+      e.preventDefault();
+      state.selectedIds = new Set(state.elements.map(x => x.id));
+      updateActionButtons();
+      requestRender();
+      return;
+    }
+    if (key === '=' || key === '+') { e.preventDefault(); zoomAt(stageW / 2, stageH / 2, 1.2); return; }
+    if (key === '-') { e.preventDefault(); zoomAt(stageW / 2, stageH / 2, 1 / 1.2); return; }
+    if (key === '0') { e.preventDefault(); fitToContent(); return; }
+    return;
+  }
+
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    deleteSelected();
+    return;
+  }
+  if (e.key === 'Escape') {
+    state.selectedIds.clear();
+    stylePanel.hidden = true;
+    el('styleBtn').setAttribute('aria-expanded', 'false');
+    setTool('select');
+    updateActionButtons();
+    requestRender();
+    return;
+  }
+  if (Object.hasOwn(toolShortcuts, key)) {
+    setTool(toolShortcuts[key]);
+  }
+});
+
+document.addEventListener('keyup', e => {
+  if (e.code === 'Space') {
+    spaceHeld = false;
+    updateCursor();
+  }
+});
+
+// Translation wiring
+function translate() {
+  const code = activeLang();
+  const t = messages[code];
+  const u = ui();
+  document.documentElement.lang = code;
+  document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+  document.title = u.appTitle;
+  el('appTitle').textContent = u.appTitle;
+  languageSelect.options[0].textContent = t.auto;
+  languageSelect.value = choice || 'auto';
+  for (const id of ['language', 'help', 'close']) el(id).setAttribute('aria-label', t[id]);
+  el('closeExport').setAttribute('aria-label', t.close);
+  for (const node of document.querySelectorAll('[data-text]')) {
+    node.textContent = t[node.dataset.text];
+  }
+  for (const node of document.querySelectorAll('[data-ui]')) {
+    if (Object.hasOwn(u, node.dataset.ui)) node.textContent = u[node.dataset.ui];
+  }
+  const ariaMap = {
+    undoBtn: u.undo, redoBtn: u.redo, styleBtn: u.style, dupBtn: u.duplicate,
+    deleteBtn: u.delete, zoomOutBtn: u.zoomOut, zoomInBtn: u.zoomIn,
+    zoomResetBtn: u.zoomReset, gridBtn: u.toggleGrid, board: u.canvasLabel,
+    inlineEditor: u.editLabel
+  };
+  for (const [id, label] of Object.entries(ariaMap)) {
+    el(id).setAttribute('aria-label', label);
+    if (id !== 'board' && id !== 'inlineEditor') el(id).title = label;
+  }
+  const toolLabels = {
+    select: u.toolSelect, pan: u.toolPan, pen: u.toolPen, rect: u.toolRect,
+    diamond: u.toolDiamond, ellipse: u.toolEllipse, arrow: u.toolArrow,
+    line: u.toolLine, text: u.toolText
+  };
+  for (const btn of el('toolDock').querySelectorAll('[data-tool]')) {
+    const lbl = toolLabels[btn.dataset.tool];
+    btn.setAttribute('aria-label', lbl);
+    btn.title = lbl;
+  }
+  const fb = el('feedback');
+  if (fb) {
+    const params = new URLSearchParams({ app: 'sketch-whiteboard', v: RELEASE, lang: code });
+    fb.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
+  }
+  buildSwatches();
+  updateSampleTextsIfUntouched();
+  requestRender();
+}
+
+languageSelect.onchange = () => {
+  choice = matchLanguage(languageSelect.value);
+  try {
+    if (choice) localStorage.setItem('archive:sketch-whiteboard:v001:' + STORAGE_LANG_KEY, choice);
+    else localStorage.removeItem('archive:sketch-whiteboard:v001:' + STORAGE_LANG_KEY);
+  } catch {}
+  if (location.protocol !== 'file:') {
+    const url = new URL(location.href);
+    url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+  }
+  translate();
+};
+
+window.addEventListener('languagechange', () => {
+  if (!choice) translate();
+});
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  positionInlineEditor();
+});
+
+// Boot sequence
+const loaded = loadBoardFromStorage();
+resizeCanvas();
+if (!loaded) {
+  state.elements = buildSampleElements(ui(), stageW < 560);
+  state.isSample = true;
+}
+translate();
+fitToContent();
+updateActionButtons();
+</script>
+<script>
+(function enableDownload() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const link = document.createElement('a');
+  link.href = location.pathname;
+  link.download = 'sketch-whiteboard-' + RELEASE + '.html';
+  link.dataset.text = 'download';
+  link.textContent = messages[document.documentElement.lang].download;
+  document.querySelector('dialog footer')?.prepend(link);
+  document.addEventListener('keydown',event=>{
+    if (event.defaultPrevented || !event.cancelable || event.altKey || event.shiftKey ||
+        event.ctrlKey===event.metaKey || event.key.toLowerCase()!=='s') return;
+    event.preventDefault();
+    if (!event.repeat) link.click();
+  });
+})();
+</script>
+</body>
+</html>
