@@ -95,7 +95,7 @@ let pinchState = null;
 
 function nextId() {
   idCounter += 1;
-  return 's' + Date.now().toString(36) + '_' + idCounter.toString(36);
+  return 's' + Date.now().toString(36) + '_' + idCounter.toString(36) + '_' + Math.random().toString(36).slice(2, 10);
 }
 
 function cloneElements(list = state.elements) {
@@ -284,28 +284,124 @@ function markDirtyAndSave(markUserEdit = true) {
     state.isSample = false;
     boardDirty = true;
   }
+  scheduleSave();
+}
+
+let baseRaw = null;
+let baseline;
+const boardData = () => ({version:1, elements:cloneElements(), grid:state.grid, snap:state.snap, isSample:state.isSample});
+let pending = false;
+let saving = false;
+let removed = false;
+let lastWrite = null;
+const settle = () => new Promise(resolve => setTimeout(resolve, 15));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function reconcileRows(base, local, remote) {
+  const original = new Map(base.map(row => [row.id, row]));
+  const output = new Map(remote.map(row => [row.id, row]));
+  const localIds = new Set(local.map(row => row.id));
+  const common = base.filter(row => localIds.has(row.id) && output.has(row.id)).map(row => row.id);
+  const shared = new Set(common);
+  const order = rows => rows.map(row => row.id).filter(id => shared.has(id));
+  const reordered = !same(common, order(local));
+  if (reordered && !same(common, order(remote))) throw Error('Order conflict');
+  for (const item of local) {
+    const old = original.get(item.id);
+    const current = output.get(item.id);
+    original.delete(item.id);
+    if (same(item, old) || same(item, current)) continue;
+    if (!same(old, current)) throw Error('Edit conflict');
+    output.set(item.id, item);
+  }
+  for (const [id, old] of original) {
+    if (output.has(id) && !same(old, output.get(id))) throw Error('Delete conflict');
+    output.delete(id);
+  }
+  if (!reordered) return [...output.values()];
+  const ids = new Set([...localIds, ...output.keys()]);
+  return [...ids].filter(id => output.has(id)).map(id => output.get(id));
+}
+
+
+
+function mergeBoard(raw) {
+  const local = boardData();
+  if (!raw) return local;
+  const disk = Sketch.sanitizeBoardPayload(JSON.parse(raw));
+  if (!disk) throw Error('Invalid board');
+  const current = Sketch.sanitizeBoardPayload(local);
+  const original = Sketch.sanitizeBoardPayload(baseline);
+  const elements = reconcileRows(original.elements, current.elements, disk.elements);
+  if (elements.length > 800) throw Error('Board full');
+  return {version: 1, elements, grid: baseline.grid === local.grid ? disk.grid : local.grid,
+    snap: baseline.snap === local.snap ? disk.snap : local.snap, isSample: disk.isSample && local.isSample};
+}
+
+async function persistBoard() {
   clearTimeout(saveTimer);
+  saveTimer = 0;
+  pending = true;
+  if (saving) return;
+  saving = true;
+  try {
+    while (pending && !saveTimer) {
+      await navigator.locks.request(STORAGE_BOARD_KEY, async () => {
+        await settle();
+        const raw = localStorage.getItem(STORAGE_BOARD_KEY);
+        if (removed || (!raw && baseRaw)) throw Error('Board storage cleared');
+        const next = mergeBoard(raw);
+        const revision = crypto.randomUUID();
+        let parent = '';
+        try { parent = raw ? JSON.parse(raw).revision || '' : ''; } catch { if (raw !== baseRaw) throw Error('Changed'); }
+        const data = JSON.stringify({ ...next, revision, parent });
+        localStorage.setItem(STORAGE_BOARD_KEY, data);
+        lastWrite = { revision, parent, baseline, baseRaw };
+        baseline = boardData();
+        baseRaw = data;
+        pending = false;
+        await settle();
+      });
+    }
+  } catch {
+    showToast(ui().toastSavedFail, 5000);
+  } finally { saving = false; }
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  pending = true;
   saveTimer = setTimeout(persistBoard, 220);
 }
 
-function persistBoard() {
+window.addEventListener('storage', event => {
+  if (event.key !== STORAGE_BOARD_KEY && event.key !== null) return;
   try {
-    const payload = JSON.stringify({
-      version: 1,
-      elements: state.elements,
-      grid: state.grid,
-      snap: state.snap,
-      isSample: state.isSample
-    });
-    localStorage.setItem(STORAGE_BOARD_KEY, payload);
-  } catch {
-    showToast(ui().toastSavedFail, 2600);
-  }
-}
+    if (event.newValue !== localStorage.getItem(STORAGE_BOARD_KEY) || event.newValue === baseRaw) return;
+    const own = lastWrite;
+    lastWrite = null;
+    if (!event.newValue) {
+      removed = true;
+      return;
+    }
+    const incoming = JSON.parse(event.newValue);
+    if (own && incoming.revision && own.revision !== incoming.revision && own.parent === incoming.parent) {
+      baseline = own.baseline;
+      baseRaw = own.baseRaw;
+      scheduleSave();
+    }
+  } catch { showToast(ui().toastSavedFail, 5000); }
+});
+window.addEventListener('beforeunload', event => {
+  if (!pending) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
 
 function loadBoardFromStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_BOARD_KEY);
+    baseRaw = raw;
     if (!raw) return false;
     const parsed = JSON.parse(raw);
     const clean = Sketch.sanitizeBoardPayload(parsed);
@@ -318,7 +414,7 @@ function loadBoardFromStorage() {
     return true;
   } catch {
     // Self-heal silently on corrupt saved state so the app always boots cleanly.
-    try { localStorage.removeItem(STORAGE_BOARD_KEY); } catch {}
+    // Do not clear a concurrent write during recovery.
     return false;
   }
 }
@@ -1613,5 +1709,6 @@ if (!loaded) {
   state.isSample = true;
 }
 translate();
+baseline = boardData();
 fitToContent();
 updateActionButtons();
